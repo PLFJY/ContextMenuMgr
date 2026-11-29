@@ -314,6 +314,54 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
 
     public string VersionText => GetApplicationVersion();
 
+    public bool IsPortableSingleFile => RuntimeHosting.IsInProcess &&
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        true;
+#else
+        false;
+#endif
+
+    public string ThirdPartyNoticesText => "Licenses and notices";
+
+    [RelayCommand]
+    private void ShowThirdPartyNotices()
+    {
+        var assembly = typeof(SettingsPageViewModel).Assembly;
+        using var licenseStream = assembly.GetManifestResourceStream("ContextMenuMgr.Frontend.Notices.GPL-3.0-only.txt");
+        using var noticeStream = assembly.GetManifestResourceStream("ContextMenuMgr.Frontend.Notices.nlohmann-json-LICENSE.MIT");
+        if (licenseStream is null || noticeStream is null)
+        {
+            MessageBox.Show("An embedded license or third-party notice is unavailable in this build.",
+                "Licenses and notices", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        using var licenseReader = new StreamReader(licenseStream);
+        using var noticeReader = new StreamReader(noticeStream);
+        var licenseContents = $"Context Menu Manager Plus — GPL-3.0-only{Environment.NewLine}{Environment.NewLine}"
+            + licenseReader.ReadToEnd()
+            + $"{Environment.NewLine}{Environment.NewLine}nlohmann/json — MIT{Environment.NewLine}{Environment.NewLine}"
+            + noticeReader.ReadToEnd();
+        var textBox = new System.Windows.Controls.TextBox
+        {
+            Text = licenseContents,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+            Margin = new Thickness(12)
+        };
+        var window = new Window
+        {
+            Title = "Licenses and notices",
+            Width = 620,
+            Height = 480,
+            Owner = Application.Current.MainWindow,
+            Content = textBox,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        window.ShowDialog();
+    }
+
     [ObservableProperty]
     public partial bool IsPortableRuntimeBlockedWarningVisible { get; private set; }
 

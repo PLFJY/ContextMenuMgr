@@ -35,6 +35,12 @@ ProbeHost 必须保持边界清晰：
 
 G2 In-process Portable 的 Frontend 本身已提升，不能直接 `Process.Start` ProbeHost，否则第三方 Shell Extension 会继承管理员令牌。该构建使用经 Explorer/SID/Session/完整性验证的原交互用户 primary token，并以其环境启动所选架构的 ProbeHost；没有合适 token 时分析失败关闭，不回退到提升进程。请求/结果位于 Data 下的每操作私有目录，结果文件拒绝目录和 reparse point，并限制为 4 MiB；取消/超时继续使用现有进程清理路径。此实现仍是进程隔离，不是 COM 安全沙箱。当前已通过构建和测试，真实同账户/跨账户 UAC 下的 COM 激活、重定向输出及超时清理尚待 Windows 集成验证。
 
+### G3 单文件 Portable
+
+单文件前端不从 EXE 旁搜索 ProbeHost。构建按 RID 将 x86/x64/arm64 适用的 native EXE 作为明确命名的 Frontend manifest resource，再由启动时 `ProbeHostCacheService` 永久提取到 `<Data>/ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`。用户身份是 G2 已验证的原交互用户；提取和替换文件在该 token 下完成。启动复用经 bootstrap 验证的物理 Data 目标；操作期间打开并固定 Data/ProbeHost/架构目录句柄，拒绝重解析点和错误类型，并禁止其它句柄写入或删除这些目录。缓存需匹配嵌入 payload 的 SHA-256 和 PE Machine，已有硬链接目标直接拒绝，普通缺失或损坏可原子修复；新文件验证后替换，失败时保留旧文件。每次启动和调用前均验证；未包含的架构与无效缓存均 fail closed。一个架构提取失败不会阻止普通菜单管理。
+
+G3 分支不回退到松散文件或提升 ProbeHost；Deep Analysis 仍用已验证的原交互用户 primary token 启动。G3 focused 自动化验证了资源内容、x86/x64 PE payload、提取/复用/修复和不支持架构拒绝。当前 Windows Sandbox 的 Application Control 阻止了最终 EXE 启动。x86/x64 ProbeHost 已单独返回合成请求的结构化错误。前端发起的非提升启动、实际 COM handler 和提权用户 profile 的 ACL 尚待验证。官方 .NET runtime native extraction 发生在 managed startup 前，是单独的进程启动/ACL 风险，不能由此处 Data 缓存验证替代；详见[构建与发布](build-and-release.md#G3-单文件-portable-验证)。
+
 ## 架构选择
 
 当前前端 `ContextMenuDeepAnalysisService` 会根据 handler DLL 的 PE machine type 选择 ProbeHost：

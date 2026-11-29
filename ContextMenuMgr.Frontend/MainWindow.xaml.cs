@@ -262,11 +262,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ApplyWindowIcon()
     {
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        var iconResource = Application.GetResourceStream(new Uri("/Assets/AppIcon.ico", UriKind.Relative));
+        if (iconResource is not null) Icon = BitmapFrame.Create(iconResource.Stream);
+#else
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
         if (File.Exists(iconPath))
         {
             Icon = BitmapFrame.Create(new Uri(iconPath, UriKind.Absolute));
         }
+#endif
     }
 
 #if DEBUG

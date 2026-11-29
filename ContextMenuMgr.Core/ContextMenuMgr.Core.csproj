@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release;Beta</Configurations>
+    <DefineConstants Condition="'$(PortableSingleFile)' == 'true'">$(DefineConstants);CONTEXTMENUMGR_PORTABLE_SINGLE_FILE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,7 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Resources\GuidInfosDic.ini" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Resources\GuidInfosDic.ini" CopyToOutputDirectory="PreserveNewest" Condition="'$(PortableSingleFile)' != 'true'" />
+    <EmbeddedResource Include="Resources\GuidInfosDic.ini" LogicalName="ContextMenuMgr.Core.Resources.GuidInfosDic.ini" Condition="'$(PortableSingleFile)' == 'true'" />
     <InternalsVisibleTo Include="ContextMenuManagerPlus.Service" />
     <InternalsVisibleTo Include="ContextMenuMgr.Tests" />
     <InternalsVisibleTo Include="ContextMenuManagerPlus" Condition="'$(BackendHostingMode)' == 'InProcess'" />

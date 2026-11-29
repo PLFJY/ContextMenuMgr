@@ -417,14 +417,24 @@ internal static class GuidMetadataCatalog
     private static Dictionary<Guid, Dictionary<string, string>> LoadEntries()
     {
         var result = new Dictionary<Guid, Dictionary<string, string>>();
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        using var stream = typeof(GuidMetadataCatalog).Assembly.GetManifestResourceStream("ContextMenuMgr.Core.Resources.GuidInfosDic.ini");
+        if (stream is null)
+        {
+            return result;
+        }
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+#else
         var filePath = Path.Combine(AppContext.BaseDirectory, "Resources", "GuidInfosDic.ini");
         if (!File.Exists(filePath))
         {
             return result;
         }
+        using var reader = new StreamReader(filePath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+#endif
 
         Dictionary<string, string>? currentSection = null;
-        foreach (var rawLine in File.ReadLines(filePath, Encoding.UTF8))
+        while (reader.ReadLine() is { } rawLine)
         {
             var line = rawLine.Trim();
             if (string.IsNullOrWhiteSpace(line) || line.StartsWith(';'))

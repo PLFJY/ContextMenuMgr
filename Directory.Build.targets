@@ -4,6 +4,17 @@
            Text="BackendHostingMode must be Service or InProcess. Received '$(BackendHostingMode)'." />
   </Target>
 
+  <Target Name="ValidatePortableSingleFile" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PortableSingleFile)' != '' and '$(PortableSingleFile)' != 'true' and '$(PortableSingleFile)' != 'false'"
+           Text="PortableSingleFile must be true or false. Received '$(PortableSingleFile)'." />
+    <Error Condition="'$(PortableSingleFile)' == 'true' and '$(BackendHostingMode)' != 'InProcess'"
+           Text="PortableSingleFile=true requires BackendHostingMode=InProcess." />
+    <Error Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' and '$(PortableSingleFile)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'win-x86' and '$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'win-arm64'"
+           Text="PortableSingleFile supports only win-x86, win-x64 or win-arm64." />
+    <Error Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' and '$(PortableSingleFile)' == 'true' and '$(_IsPublishing)' == 'true' and '$(_PortableSingleFileExplicitRuntimeIdentifier)' != 'true'"
+           Text="Single-file Portable publishing requires an explicitly supplied Windows RuntimeIdentifier (win-x86, win-x64 or win-arm64); SDK host RID inference is not accepted." />
+  </Target>
+
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' or '$(MSBuildProjectName)' == 'ContextMenuMgr.Backend' or '$(MSBuildProjectName)' == 'ContextMenuMgr.TrayHost' or '$(MSBuildProjectName)' == 'ContextMenuMgr.Core'">
     <SatelliteResourceLanguages>en;en-US;zh;zh-CN;zh-TW;zh-Hans;zh-Hant</SatelliteResourceLanguages>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>

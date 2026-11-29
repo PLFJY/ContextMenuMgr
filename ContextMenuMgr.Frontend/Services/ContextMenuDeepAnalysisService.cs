@@ -326,6 +326,10 @@ public sealed class ContextMenuDeepAnalysisService
 
     private static string? LocateProbeHost(ProbeHostArchitecture architecture, bool allowRootFallback)
     {
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        // Single-file Portable never trusts loose executables beside the apphost.
+        return InProcessBootstrap.ProbeHostCache?.ResolveVerifiedPath(architecture);
+#else
         var baseDirectory = AppContext.BaseDirectory;
         var architectureName = architecture switch
         {
@@ -348,6 +352,7 @@ public sealed class ContextMenuDeepAnalysisService
         }
 
         return candidates.FirstOrDefault(File.Exists);
+#endif
     }
 
     private string GetMissingHostMessage(ProbeHostSelection selection)

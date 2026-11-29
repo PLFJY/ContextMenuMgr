@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
 using ContextMenuMgr.Contracts;
@@ -35,13 +36,13 @@ public sealed class RuleDictionaryCatalogService
     /// </summary>
     public IReadOnlyList<EnhanceMenuGroupDefinition> LoadEnhanceMenuGroups()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Resources", "EnhanceMenusDic.xml");
-        if (!File.Exists(path))
+        using var stream = OpenDictionary("EnhanceMenusDic.xml");
+        if (stream is null)
         {
             return [];
         }
 
-        var document = XDocument.Load(path);
+        var document = XDocument.Load(stream);
         var result = new List<EnhanceMenuGroupDefinition>();
         foreach (var groupElement in document.Root?.Elements("Group") ?? [])
         {
@@ -111,13 +112,13 @@ public sealed class RuleDictionaryCatalogService
     /// </summary>
     public IReadOnlyList<DetailedEditGroupDefinition> LoadDetailedEditGroups()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "Resources", "DetailedEditDic.xml");
-        if (!File.Exists(path))
+        using var stream = OpenDictionary("DetailedEditDic.xml");
+        if (stream is null)
         {
             return [];
         }
 
-        var document = XDocument.Load(path);
+        var document = XDocument.Load(stream);
         var result = new List<DetailedEditGroupDefinition>();
         foreach (var groupElement in document.Root?.Elements("Group") ?? [])
         {
@@ -170,6 +171,17 @@ public sealed class RuleDictionaryCatalogService
         }
 
         return result;
+    }
+
+    private static Stream? OpenDictionary(string fileName)
+    {
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        var logicalName = $"ContextMenuMgr.Frontend.Resources.{fileName}";
+        return typeof(RuleDictionaryCatalogService).Assembly.GetManifestResourceStream(logicalName);
+#else
+        var path = Path.Combine(AppContext.BaseDirectory, "Resources", fileName);
+        return File.Exists(path) ? File.OpenRead(path) : null;
+#endif
     }
 
     private List<DetailedEditRuleClauseDefinition> BuildRuleClauses(XElement groupElement, XElement itemElement)

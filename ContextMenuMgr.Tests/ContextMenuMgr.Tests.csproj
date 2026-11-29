@@ -10,6 +10,7 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <NoWarn>CA1416</NoWarn>
+    <DefineConstants Condition="'$(BackendHostingMode)' == 'InProcess' and '$(PortableSingleFile)' == 'true'">$(DefineConstants);CONTEXTMENUMGR_PORTABLE_SINGLE_FILE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

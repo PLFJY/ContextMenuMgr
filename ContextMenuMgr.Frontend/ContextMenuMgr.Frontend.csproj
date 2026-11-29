@@ -35,6 +35,26 @@
     <NativeProbeHostIntermediateRoot>$(NativeProbeHostOutputRoot)obj\</NativeProbeHostIntermediateRoot>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(BackendHostingMode)' == 'InProcess' and '$(PortableSingleFile)' == 'true'">
+    <DefineConstants>$(DefineConstants);CONTEXTMENUMGR_PORTABLE_SINGLE_FILE</DefineConstants>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' != 'true'">false</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <IncludeSymbolsInSingleFile>false</IncludeSymbolsInSingleFile>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <NativeProbeHostOutputRoot>$(ArtifactsPath)\probehost-native\$(Configuration)\$(RuntimeIdentifier)\$(SelfContained)\</NativeProbeHostOutputRoot>
+    <NativeProbeHostIntermediateRoot>$(NativeProbeHostOutputRoot)obj\</NativeProbeHostIntermediateRoot>
+    <NativeProbeHostPlatforms Condition="'$(RuntimeIdentifier)' == 'win-x86'">Win32</NativeProbeHostPlatforms>
+    <NativeProbeHostPlatforms Condition="'$(RuntimeIdentifier)' == 'win-x64'">Win32,x64</NativeProbeHostPlatforms>
+    <NativeProbeHostPlatforms Condition="'$(RuntimeIdentifier)' == 'win-arm64'">Win32,x64,ARM64</NativeProbeHostPlatforms>
+    <NativeProbeHostVerificationLabels Condition="'$(RuntimeIdentifier)' == 'win-x86'">x86</NativeProbeHostVerificationLabels>
+    <NativeProbeHostVerificationLabels Condition="'$(RuntimeIdentifier)' == 'win-x64'">x86 x64</NativeProbeHostVerificationLabels>
+    <NativeProbeHostVerificationLabels Condition="'$(RuntimeIdentifier)' == 'win-arm64'">x86 x64 arm64</NativeProbeHostVerificationLabels>
+  </PropertyGroup>
+
   <ItemGroup>
     <None Remove="ContextMenuMgr.Frontend.csproj.lscache" />
   </ItemGroup>
@@ -56,9 +76,17 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Resources\EnhanceMenusDic.xml" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Resources\DetailedEditDic.xml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" Condition="'$(PortableSingleFile)' != 'true'" />
+    <Content Include="Resources\EnhanceMenusDic.xml" CopyToOutputDirectory="PreserveNewest" Condition="'$(PortableSingleFile)' != 'true'" />
+    <Content Include="Resources\DetailedEditDic.xml" CopyToOutputDirectory="PreserveNewest" Condition="'$(PortableSingleFile)' != 'true'" />
+    <Resource Include="Assets\AppIcon.ico" Condition="'$(PortableSingleFile)' == 'true'" />
+    <EmbeddedResource Include="Resources\EnhanceMenusDic.xml" LogicalName="ContextMenuMgr.Frontend.Resources.EnhanceMenusDic.xml" Condition="'$(PortableSingleFile)' == 'true'" />
+    <EmbeddedResource Include="Resources\DetailedEditDic.xml" LogicalName="ContextMenuMgr.Frontend.Resources.DetailedEditDic.xml" Condition="'$(PortableSingleFile)' == 'true'" />
+    <EmbeddedResource Include="..\LICENSE" LogicalName="ContextMenuMgr.Frontend.Notices.GPL-3.0-only.txt" Condition="'$(PortableSingleFile)' == 'true'" />
+    <EmbeddedResource Include="..\ContextMenuMgr.ProbeHost\third_party\nlohmann\nlohmann-json-LICENSE.MIT" LogicalName="ContextMenuMgr.Frontend.Notices.nlohmann-json-LICENSE.MIT" Condition="'$(PortableSingleFile)' == 'true'" />
+    <EmbeddedResource Include="$(NativeProbeHostOutputRoot)x86\ContextMenuMgr.ProbeHost.exe" LogicalName="ContextMenuMgr.Frontend.ProbeHost.x86.exe" Condition="'$(PortableSingleFile)' == 'true' and '$(RuntimeIdentifier)' != ''" />
+    <EmbeddedResource Include="$(NativeProbeHostOutputRoot)x64\ContextMenuMgr.ProbeHost.exe" LogicalName="ContextMenuMgr.Frontend.ProbeHost.x64.exe" Condition="'$(PortableSingleFile)' == 'true' and ('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64')" />
+    <EmbeddedResource Include="$(NativeProbeHostOutputRoot)arm64\ContextMenuMgr.ProbeHost.exe" LogicalName="ContextMenuMgr.Frontend.ProbeHost.arm64.exe" Condition="'$(PortableSingleFile)' == 'true' and '$(RuntimeIdentifier)' == 'win-arm64'" />
     <Resource Include="Assets\AppIcon.png" />
   </ItemGroup>
 
@@ -82,11 +110,11 @@
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(NativeProbeHostBuildScript)&quot; -Project &quot;$(NativeProbeHostProject)&quot; -Configuration &quot;$(Configuration)&quot; -Platforms &quot;$(NativeProbeHostPlatforms)&quot; -OutputRoot &quot;$(NativeProbeHostOutputRoot).&quot; -IntermediateRoot &quot;$(NativeProbeHostIntermediateRoot).&quot; -ForceRebuild &quot;$(ForceRebuildNativeProbeHost)&quot;" />
   </Target>
 
-  <Target Name="BuildNativeProbeHostArtifacts" AfterTargets="Build" BeforeTargets="CopyBackendArtifacts" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true' and '$(ForceRebuildNativeProbeHost)' != 'true'" Inputs="@(NativeProbeHostIncrementalInput)" Outputs="@(NativeProbeHostIncrementalOutput)">
+  <Target Name="BuildNativeProbeHostArtifacts" AfterTargets="Build" BeforeTargets="CopyBackendArtifacts" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true' and '$(ForceRebuildNativeProbeHost)' != 'true'" Inputs="@(NativeProbeHostIncrementalInput)" Outputs="@(NativeProbeHostIncrementalOutput)">
     <CallTarget Targets="_RunNativeProbeHostArtifactBuild" />
   </Target>
 
-  <Target Name="ForceBuildNativeProbeHostArtifacts" AfterTargets="Build" BeforeTargets="CopyBackendArtifacts" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true' and '$(ForceRebuildNativeProbeHost)' == 'true'">
+  <Target Name="ForceBuildNativeProbeHostArtifacts" AfterTargets="Build" BeforeTargets="CopyBackendArtifacts" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true' and '$(ForceRebuildNativeProbeHost)' == 'true'">
     <CallTarget Targets="_RunNativeProbeHostArtifactBuild" />
   </Target>
 
@@ -96,25 +124,25 @@
   </Target>
 
   <Target Name="CopyBackendArtifacts" AfterTargets="Build">
-    <MakeDir Directories="$(OutDir)ProbeHost\x86;$(OutDir)ProbeHost\x64;$(OutDir)ProbeHost\arm64;$(OutDir)ThirdPartyNotices" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <MakeDir Directories="$(OutDir)ProbeHost\x86;$(OutDir)ProbeHost\x64;$(OutDir)ProbeHost\arm64;$(OutDir)ThirdPartyNotices" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
 
     <ItemGroup>
       <BackendArtifacts Include="$(BackendOutputDir)**\*.*" Condition="'$(BackendHostingMode)' == 'Service'" />
       <TrayHostArtifacts Include="$(MSBuildThisFileDirectory)..\artifacts\trayhost\$(Configuration)\net10.0-windows10.0.17763.0\**\*.*" Condition="'$(BackendHostingMode)' == 'Service'" />
-      <NativeProbeHostX86Artifact Include="$(NativeProbeHostOutputRoot)x86\ContextMenuMgr.ProbeHost.exe" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
-      <NativeProbeHostX64Artifact Include="$(NativeProbeHostOutputRoot)x64\ContextMenuMgr.ProbeHost.exe" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
-      <NativeProbeHostArm64Artifact Include="$(NativeProbeHostOutputRoot)arm64\ContextMenuMgr.ProbeHost.exe" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true' and $(NativeProbeHostPlatforms.Contains('ARM64'))" />
+      <NativeProbeHostX86Artifact Include="$(NativeProbeHostOutputRoot)x86\ContextMenuMgr.ProbeHost.exe" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
+      <NativeProbeHostX64Artifact Include="$(NativeProbeHostOutputRoot)x64\ContextMenuMgr.ProbeHost.exe" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
+      <NativeProbeHostArm64Artifact Include="$(NativeProbeHostOutputRoot)arm64\ContextMenuMgr.ProbeHost.exe" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true' and $(NativeProbeHostPlatforms.Contains('ARM64'))" />
     </ItemGroup>
 
     <Copy SourceFiles="@(BackendArtifacts)" DestinationFiles="@(BackendArtifacts->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(TrayHostArtifacts)" DestinationFiles="@(TrayHostArtifacts->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(NativeProbeHostX86Artifact)" DestinationFolder="$(OutDir)ProbeHost\x86" SkipUnchangedFiles="true" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
-    <Copy SourceFiles="@(NativeProbeHostX64Artifact)" DestinationFolder="$(OutDir)ProbeHost\x64" SkipUnchangedFiles="true" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
-    <Copy SourceFiles="@(NativeProbeHostArm64Artifact)" DestinationFolder="$(OutDir)ProbeHost\arm64" SkipUnchangedFiles="true" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
-    <Copy SourceFiles="$(NlohmannJsonLicense)" DestinationFolder="$(OutDir)ThirdPartyNotices" SkipUnchangedFiles="true" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <Copy SourceFiles="@(NativeProbeHostX86Artifact)" DestinationFolder="$(OutDir)ProbeHost\x86" SkipUnchangedFiles="true" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <Copy SourceFiles="@(NativeProbeHostX64Artifact)" DestinationFolder="$(OutDir)ProbeHost\x64" SkipUnchangedFiles="true" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <Copy SourceFiles="@(NativeProbeHostArm64Artifact)" DestinationFolder="$(OutDir)ProbeHost\arm64" SkipUnchangedFiles="true" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <Copy SourceFiles="$(NlohmannJsonLicense)" DestinationFolder="$(OutDir)ThirdPartyNotices" SkipUnchangedFiles="true" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'" />
   </Target>
 
-  <Target Name="VerifyNativeProbeHostArtifacts" AfterTargets="CopyBackendArtifacts" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'">
+  <Target Name="VerifyNativeProbeHostArtifacts" AfterTargets="CopyBackendArtifacts" Condition="'$(PortableSingleFile)' != 'true' and '$(SkipProbeHostArchitectureBuild)' != 'true'">
     <Error Condition="!Exists('$(OutDir)ProbeHost\x86\ContextMenuMgr.ProbeHost.exe')" Text="x86 native ProbeHost output is missing ContextMenuMgr.ProbeHost.exe." />
     <Error Condition="!Exists('$(OutDir)ProbeHost\x64\ContextMenuMgr.ProbeHost.exe')" Text="x64 native ProbeHost output is missing ContextMenuMgr.ProbeHost.exe." />
     <Error Condition="$(NativeProbeHostPlatforms.Contains('ARM64')) and !Exists('$(OutDir)ProbeHost\arm64\ContextMenuMgr.ProbeHost.exe')" Text="arm64 native ProbeHost output is missing ContextMenuMgr.ProbeHost.exe." />
@@ -122,7 +150,7 @@
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProbeHostArchitectureVerifier)&quot; -Root &quot;$(OutDir)ProbeHost&quot; -Labels $(NativeProbeHostVerificationLabels)" />
   </Target>
 
-  <Target Name="CopyNativeProbeHostPublishArtifacts" AfterTargets="Publish" Condition="'$(PublishDir)' != '' and '$(SkipProbeHostArchitectureBuild)' != 'true'">
+  <Target Name="CopyNativeProbeHostPublishArtifacts" AfterTargets="Publish" Condition="'$(PortableSingleFile)' != 'true' and '$(PublishDir)' != '' and '$(SkipProbeHostArchitectureBuild)' != 'true'">
     <MakeDir Directories="$(PublishDir)ProbeHost\x86;$(PublishDir)ProbeHost\x64;$(PublishDir)ThirdPartyNotices" />
     <MakeDir Directories="$(PublishDir)ProbeHost\arm64" Condition="$(NativeProbeHostPlatforms.Contains('ARM64'))" />
     <Copy SourceFiles="$(NativeProbeHostOutputRoot)x86\ContextMenuMgr.ProbeHost.exe" DestinationFolder="$(PublishDir)ProbeHost\x86" SkipUnchangedFiles="true" />
@@ -134,6 +162,21 @@
     <Error Condition="$(NativeProbeHostPlatforms.Contains('ARM64')) and !Exists('$(PublishDir)ProbeHost\arm64\ContextMenuMgr.ProbeHost.exe')" Text="arm64 native ProbeHost publish output is missing ContextMenuMgr.ProbeHost.exe." />
     <Error Condition="!Exists('$(PublishDir)ThirdPartyNotices\nlohmann-json-LICENSE.MIT')" Text="nlohmann/json license notice is missing from publish ThirdPartyNotices." />
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProbeHostArchitectureVerifier)&quot; -Root &quot;$(PublishDir)ProbeHost&quot; -Labels $(NativeProbeHostVerificationLabels)" />
+  </Target>
+
+  <Target Name="PrepareEmbeddedPortableProbeHosts"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' and '$(BackendHostingMode)' == 'InProcess' and '$(PortableSingleFile)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(RuntimeIdentifier)' != 'win-x86' and '$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'win-arm64'"
+           Text="Portable single-file ProbeHost embedding requires win-x86, win-x64 or win-arm64." />
+    <CallTarget Targets="_RunNativeProbeHostArtifactBuild" Condition="'$(SkipProbeHostArchitectureBuild)' != 'true'" />
+    <Error Condition="'$(SkipProbeHostArchitectureBuild)' == 'true' and !Exists('$(NativeProbeHostOutputRoot)x86\ContextMenuMgr.ProbeHost.exe')"
+           Text="SkipProbeHostArchitectureBuild cannot produce an incomplete single-file bundle; verified x86 input is missing." />
+    <Error Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(SkipProbeHostArchitectureBuild)' == 'true' and !Exists('$(NativeProbeHostOutputRoot)x64\ContextMenuMgr.ProbeHost.exe')"
+           Text="SkipProbeHostArchitectureBuild cannot produce an incomplete single-file bundle; verified x64 input is missing." />
+    <Error Condition="'$(RuntimeIdentifier)' == 'win-arm64' and '$(SkipProbeHostArchitectureBuild)' == 'true' and !Exists('$(NativeProbeHostOutputRoot)arm64\ContextMenuMgr.ProbeHost.exe')"
+           Text="SkipProbeHostArchitectureBuild cannot produce an incomplete single-file bundle; verified arm64 input is missing." />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProbeHostArchitectureVerifier)&quot; -Root &quot;$(NativeProbeHostOutputRoot).&quot; -Labels $(NativeProbeHostVerificationLabels)" />
   </Target>
 
 </Project>

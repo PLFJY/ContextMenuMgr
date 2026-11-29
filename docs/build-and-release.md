@@ -74,6 +74,33 @@ MSBuild 前检查对应 cl.exe；外部进程环境规范化 Path/PATH，避免 
 
 runtime 只复制 `ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`，无 managed DLL/deps/runtimeconfig/Contracts 依赖；`ThirdPartyNotices/nlohmann-json-LICENSE.MIT` 必须发布。json.hpp 编译进 EXE；WIC/windowscodecs.lib 编码 PNG，不另分发图片库。
 
+## G3 单文件 Portable 验证
+
+单文件验证使用独立的显式属性，不改变旧 `Build-Target.ps1` 目标或 Release 资产名：`BackendHostingMode=InProcess` 与 `PortableSingleFile=true`。`PortableSingleFile` 仅接受 `true/false`，开启时必须为 InProcess；单文件 publish 必须明确传 Windows RID（x86/x64/arm64），SDK 根据当前主机推断的 RID 不算显式输入。应用专属发布属性只在 Frontend 项目生效；Core/Contracts 仍作为正常程序集参与官方 SDK bundler。隔离路径将 Frontend 按 Configuration/RID/SelfContained 划分，普通 InProcess 和 Service 输出保持各自布局。
+
+```powershell
+$frontend = '.\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj'
+$common = @('-p:BackendHostingMode=InProcess', '-p:PortableSingleFile=true')
+foreach ($rid in @('win-x86', 'win-x64', 'win-arm64')) {
+    foreach ($sc in @('true', 'false')) {
+        $mode = if ($sc -eq 'true') { 'sc' } else { 'fd' }
+        $output = "artifacts\g3-verification\publish\$rid-$mode"
+        dotnet publish $frontend -c Release -r $rid --self-contained $sc @common -o $output
+        if ($LASTEXITCODE -ne 0) { throw "Publish failed: $rid-$mode" }
+    }
+}
+```
+
+正式 G3 单文件采用 SDK `PublishSingleFile`，未启用 trimming、AOT、assembly merge 或 PE 后处理。SC 启用 native self-extraction 和 bundle compression；SDK 10 对 FD 开 compression 会报 `NETSDK1176`，所以 FD 明确禁用压缩，仍由官方 bundler 输出一个 apphost EXE。两个模式都关闭独立/内嵌产品 PDB。实际 EXE 需另外核验 PE Machine、RT_MANIFEST、版本、图标、runtimeconfig 和 bundle inventory，不能只看 `dotnet publish` exit code。
+
+Native ProbeHost 在 Frontend `PrepareForBuild` 前构建并校验，再作为 stable logical-name 的嵌入资源进入编译，避免 WPF 临时项目遗漏动态资源。RID payload 规则见上表。`SkipProbeHostArchitectureBuild=true` 只适用于已存在输入的 bundle 验证；仍会校验必需文件及 PE 架构，不能用它生成缺失架构或证明 native 本轮重编译成功。
+
+G3 实际实现将 XML 字典、Core GUID INI、图标、GPL-3.0-only 项目许可证、nlohmann/json MIT notice 和 RID 所需 ProbeHost PE 嵌入各自程序集。Frontend/Core 的资源 reader 在单文件编译分支从资源流读取，普通构建路径不变；设置页 Licenses and notices 入口可离线读取两份文本。首启按原交互用户身份在 `<exe目录>/Data/ProbeHost/<arch>` 校验并写入，后续 hash/PE 校验可复用或修复。运行路径、失败关闭及第三方 COM 令牌边界见[ProbeHost](deep-analysis-probehost.md#G3-单文件-portable)和[运行时数据](runtime-data-and-logging.md#probehost-持久缓存)。
+
+官方 apphost 可能在 managed startup 之前把 native bundle 内容展开到 `%TEMP%\\.net`，也可由进程启动前设置的 `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 更换根目录。G3 不改全局环境变量；启动后的 managed 设置不能改变已经发生的 native extraction。尚未在同账户/跨账户 UAC 条件下核验提权帐户的 temp 路径 ACL、所有权和不同权限用户的可写性，故 elevated 公共运行仍为 release blocker。不要把可被较低权限用户写入的共享路径设为该 native cache。
+
+G3 首次受限环境的 SDK 10.0.303 实际 bundle 清单、资源 hash、发布日志、TRX 和 PE 输入验证保存在忽略目录 `artifacts/g3-verification/`。x86/x64/arm64 的 SC/FD 六组合均已由当前源 clean publish 成功；为适配本机只安装的 10.0.15 apphost pack，验证命令显式使用 `AppHostPackVersion=10.0.15`、`EnableAppHostPackDownload=false`、`UseAppHostFromAssetsFile=false` 和该 pack 的 `AppHostSourcePath`，每种组合使用独立 `ArtifactsPath`。NuGet.org 不可达时，缓存回退到 ILLink.Tasks 10.0.15。每个发布目录均恰含一个 EXE；所有 PE machine、管理员 manifest、bundle v6 内容及 ProbeHost 架构/哈希均已检查。Beta x64 FD 也 clean publish 成功。解除工具沙箱后，正常还原并调用 native target 的六个 Release 组合也均通过 bundle 检查，七个旧分发目标重编译后的文件路径仍与 G2 相同。精确大小、哈希、测试与 Windows 启动验收见[Portable 基线 G3](portable-refactoring-baseline.md#G3-单文件-portable)。
+
 ## GitHub Release
 
 [manual-release.yml](../.github/workflows/manual-release.yml) 只有 workflow_dispatch，输入 configuration、app_id、可选 7–40 hex commit_sha。

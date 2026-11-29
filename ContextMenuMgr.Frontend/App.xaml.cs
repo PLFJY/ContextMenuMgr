@@ -84,6 +84,11 @@ public partial class App : Application
             FrontendDebugLog.Configure(settingsService.Current.LogLevel);
             _localization.ApplyPersistedLanguage();
 
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+            // Extraction starts only after trust checks, user binding and writer ownership.
+            InProcessBootstrap.InitializeProbeHostCache();
+#endif
+
 #if !CONTEXTMENUMGR_IN_PROCESS
             _controlServerCts = new CancellationTokenSource();
             _controlServer = new FrontendControlServer(HandleFrontendControlRequestAsync);

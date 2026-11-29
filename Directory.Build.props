@@ -35,4 +35,16 @@
     <ArtifactsPath Condition="'$(ArtifactsPath)' == ''">$(MSBuildThisFileDirectory)artifacts\in-process</ArtifactsPath>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(BackendHostingMode)' == 'InProcess' and '$(PortableSingleFile)' == 'true'">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts\portable-single-file\$(Configuration)</ArtifactsPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' and '$(BackendHostingMode)' == 'InProcess' and '$(PortableSingleFile)' == 'true'">
+    <_PortableSingleFileExplicitRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">true</_PortableSingleFileExplicitRuntimeIdentifier>
+    <_PortableSingleFileRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_PortableSingleFileRuntimeIdentifier>
+    <_PortableSingleFileRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(RuntimeIdentifiers)</_PortableSingleFileRuntimeIdentifier>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts\portable-single-file\$(Configuration)\$(_PortableSingleFileRuntimeIdentifier)\$(SelfContained)</ArtifactsPath>
+  </PropertyGroup>
+
 </Project>

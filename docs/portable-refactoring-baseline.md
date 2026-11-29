@@ -329,7 +329,7 @@ dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug --no-res
 | `ContextMenuMgrPlus-1.8.1-arm64-framework-dependent-Setup.exe` | 10,209,750 |
 | `ContextMenuMgrPlus-1.8.1-framework-dependent-portable.zip` | 13,094,057 |
 
-G3 入口条件：当前多文件发布布局及 ProbeHost PE 已验证；单文件 bundle 输入、最终 bundle 内嵌内容、首次永久提取/后续修复尚属 G3。跨账户 HKCR/用户 Classes 元数据物理来源与原交互用户优先级审计、实际 Scoop current/persist junction 核验、不同管理员凭据 UAC 后的原用户 hive/Explorer/非提升 ProbeHost 验证仍缺失；这些阻止宣称跨账户功能等价或进入最终发布验收，但不阻止在保留启动拒绝和权限边界的前提下继续进行隔离的 G3 打包工程。G4 入口条件：在隔离副本中证明旧 Service 所有权、遗留 ACL、旧 Data 与 concurrent writer 检测；迁移不可以 G2 的启动拒绝替代。
+G3 当前源码交付和本机证据见下方“G3 单文件 Portable”。六种 RID/SC-FD 单文件 bundle 已生成并检查，但官方 .NET bundle native extraction trust boundary 仍是公开 elevated 使用的 release blocker。跨账户 HKCR/用户 Classes 物理来源、Scoop current/persist junction、不同管理员凭据 UAC 后原用户 hive/Explorer/非提升 ProbeHost 仍须 Windows 集成验证。G4 入口条件仍是在隔离副本证明旧 Service 所有权、遗留 ACL、旧 Data 与并发 writer 检测；迁移不可以 G2 的启动拒绝替代。
 
 ### G2.1 本地宿主回归验证
 
@@ -360,3 +360,60 @@ dotnet publish $frontend -p:BackendHostingMode=InProcess -c Release -r win-x64 -
 Service 全量 566 通过、4 跳过、0 失败。InProcess 专项 21 通过、宿主无关筛选 63 通过，两者均无跳过或失败。Service 全量和 InProcess 专项的测试编译日志分别有 84 和 86 条警告记录。扩展筛选额外运行 OpenWith 审核队列的前端用例，复现了 G2 的启动上下文缺失失败，详见 `inprocess-shared-initial.trx`。
 
 InProcess 全量 495 通过、4 跳过、90 失败，共 589。按 TRX 测试全名对比，90 个失败用例与 G2 完全相同。按主要验证责任分类，39 个是 Service 审核、监控或生命周期夹具，42 个依赖 Portable host identity 或使用关联的注册表与持久状态夹具，9 个构造前端或本地路径时缺少交互身份 bootstrap。失败栈也会跨类别，例如审核工作流夹具可能先因为没有 host identity 而失败。逐项分类和首行错误保存在 `inprocess-failure-classification.csv`。本轮新增用例全部通过，现有失败仍保留于全量执行。
+
+## G3 单文件 Portable
+
+`PortableSingleFile=true` 是独立编译/发布选择，只能与 `BackendHostingMode=InProcess` 配合；发布必须给出 `win-x86`、`win-x64` 或 `win-arm64` RID。前端的独立 `ArtifactsPath` 按 Configuration、RID 和 SelfContained 分开，Core/Contracts 仍是普通 class library，不继承 exe-only 发布设置。G3 不改变七个既有 Release target、十个旧公共资产或历史多文件 ZIP；G5 才转换公共分发矩阵。最终布局为单个 `ContextMenuManagerPlus.exe`，Portable `Data` 仍在 EXE 旁，ProbeHost 首次启动永久提取到 `Data/ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`。[构建与发布](build-and-release.md#G3-单文件-portable-验证)维护发布命令和属性，[ProbeHost](deep-analysis-probehost.md#G3-单文件-portable)维护提取和启动语义，[运行时数据](runtime-data-and-logging.md#probehost-持久缓存)维护 Data 边界。
+
+**静态资源**：Frontend 将两个 XML 规则字典、应用图标、项目 GPL-3.0-only license 和 nlohmann/json MIT notice 编入产品程序集；Core 把 GUID INI 编入 Core，并由该程序集自身读取。设置页“Licenses and notices”可离线查看完整项目许可证及第三方 notice。普通多文件/Service 构建继续使用原外部资源路径。ProbeHost 明确资源名嵌入 Frontend 程序集；x86 RID 含 x86，x64 RID 含 x86/x64，arm64 RID 含三种架构。Deep Analysis 的单文件分支只解析经校验的 Data 缓存，不回退到外部松散 EXE；其它宿主保留原布局解析。
+
+**提取行为**：启动通过已验证的原交互用户 token 执行 ProbeHost Data 文件操作，保持同一用户在跨账户 UAC 下的 Data 所有权。缓存用固定目录/文件名、SHA-256 与 PE Machine 验证；新内容先写唯一临时文件并 flush，再验证并覆盖替换，启动后和每次调用前均校验。无效架构的提取错误被局部隔离，不阻断普通菜单管理；Deep Analysis 对不可用缓存失败关闭。Data 是持久兼容数据位置，不是对同机有权限用户的信任边界，reparse 检查也不替代目录 ACL；实际 Scoop 持久 junction 与跨账户 UAC 仍待验收。
+
+**受限 runner 首次验证（2026-11-29，SDK 10.0.303；产物、报告及日志在忽略目录 `artifacts/g3-verification/`）**：12 个 G3 focused 测试通过、0 跳过/失败，覆盖字典及许可证资源等价、外部字典不能覆盖嵌入定义、首次提取/不重写、损坏/删除修复、更新替换、只读旧文件导致替换失败时保留原二进制、错误 PE、局部失败、并发初始化、不支持架构，以及单架构 interactive-token Win32 失败不阻断其它架构。测试用已构建程序集资源及合成 PE；没有运行损坏/不可信 ProbeHost。真实 hard-link 和 junction fixture 在受限 runner 创建时均被 Win32 Access Denied 拒绝；这些分支待下述复测。
+
+首次六种组合的 clean publish 均成功，每个目录恰有一个应用 EXE。构建使用 .NET SDK 10.0.303、显式 `AppHostPackVersion=10.0.15` 和已安装本地 apphost packs（本机无对应 10.0.11 apphost pack）；没有在线下载 Native ProbeHost。下表 SHA-256 是最终 EXE 字节，ProbeHost 源来自已通过 PE verifier 的 G2.1 Release 输入，本轮未重新编译 native C++。
+
+| RID | 模式 | 大小（字节） | SHA-256 | Bundle 项数 | ProbeHost |
+| --- | --- | ---: | --- | ---: | --- |
+| win-x86 | SC | 59,666,039 | `03A690C987B29037E9B13ABDFC4764DEAD8A41D638C1E4B18F29B446C8FA4D57` | 264 | x86 |
+| win-x86 | FD | 35,757,011 | `C760754C2598748F1E1B208384C8D3A135633FF5D45E534111A81040297CF993` | 16 | x86 |
+| win-x64 | SC | 72,895,342 | `7060489B1CA3BD3AD8D9C8CC3623B30BDBA420DDBBB13D35131D16AEAC0060D6` | 264 | x86, x64 |
+| win-x64 | FD | 36,346,835 | `40FFD73527A827F4C654937DD8022B0735CA4711A14A72BB3BCF0D2AB78C9F1E` | 16 | x86, x64 |
+| win-arm64 | SC | 58,922,743 | `90C0D458A43A9A48A39B3AC97563E5D6C524DB7D585D87FE47D62B16A035D7C1` | 263 | x86, x64, arm64 |
+| win-arm64 | FD | 36,891,607 | `4FED76E3AE563F64A84FD7A23040FBB77BF7A5702A388E5D988B57EA536577E4` | 16 | x86, x64, arm64 |
+
+同一当前源和 RID/SC-FD 参数下另生成了六个 G2 `PortableSingleFile=false` 对照目录；native inputs 是同一组已验证 G2.1 ProbeHost，并按 RID 映射暂存。多文件大小为目录内所有文件的未压缩字节总和，包含 EXE、运行时/应用文件、外部资源及 ProbeHost：
+
+| RID | 模式 | 多文件数 | 多文件总大小（字节） | 单文件大小（字节） | 减少（字节） |
+| --- | --- | ---: | ---: | ---: | ---: |
+| win-x86 | SC | 285 | 165,123,435 | 59,666,039 | 105,457,396 |
+| win-x86 | FD | 23 | 35,684,744 | 35,757,011 | -72,267 |
+| win-x64 | SC | 287 | 174,773,626 | 72,895,342 | 101,878,284 |
+| win-x64 | FD | 24 | 36,275,080 | 36,346,835 | -71,755 |
+| win-arm64 | SC | 287 | 187,320,072 | 58,922,743 | 128,397,329 |
+| win-arm64 | FD | 25 | 36,820,364 | 36,891,607 | -71,243 |
+
+FD 合并后的 EXE 略大于松散文件总和，约 70 KB 是 bundler/apphost 与嵌入许可证资源的成本；SC 的 bundle compression 大幅减少目录体积。对照 PE machines 分别为 x86 `0x014C`、x64 `0x8664`、arm64 `0xAA64`。每种对照目录只有一个应用 EXE，ProbeHost 按单文件矩阵架构集合外部暂存。总计和相对文件 inventories 在忽略报告 `artifacts/g3-verification/multifile-comparison.csv`。
+
+`Inspect-G3Bundles.ps1` 直接解析 SDK bundle v6 内容，并读取 bundle 内托管 assembly resources。六个 PE 均匹配目标 Machine、含 `requireAdministrator`/`uiAccess=false`、9 个图标及单个 icon group；嵌入 GPL 项目许可证、MIT notice、字典、Core GUID INI、ProbeHost PE machine/hash 均已核对。Frontend/Core/Contracts 产品程序集均无嵌入 PDB。两个第三方 DLL 与相同 G3 配置的多文件发布逐字节一致；当前解析的 `CommunityToolkit.Mvvm.dll` 含 1 个嵌入 PDB，`WinRT.Runtime.dll` 含 0 个。G0 记录的 WinRT.Runtime 有嵌入 PDB，但 G3 使用的 .NET SDK 10.0.303 当前 Windows SDK 引用程序集与 G2.1 文件不同；bundle 与本轮未合并的对应 SDK 输入 hash 一致，没有对其做剥离或重写。没有根级 PDB、Service/TrayHost/Test payload、松散字典/ProbeHost 或不支持的卫星程序集。SC bundle 包含 Windows Desktop 与 .NET runtime 项；FD bundle 保留 `Microsoft.NETCore.App` 和 `Microsoft.WindowsDesktop.App` runtimeconfig 依赖。Beta x64 FD clean restore/publish 成功：36,569,043 字节，ProductVersion `1.8.1-Beta`，SHA-256 `AB9D74F1F53CC63CAD0ADA4DB1BCC5604EDB59D1BCDC727046F8736B6365EAA1`。x64 SC/FD 在同一隔离输出路径增量 publish 成功、哈希不变；当前源状态独立并行发布也各为一个 EXE，并与顺序 clean SHA-256 一致。每个 fresh restore 出现 1 条 NU1801、1 条 NU1603，每个 publish 重复这两条（NuGet.org 不可达，缓存以 ILLink.Tasks 10.0.15 替代 10.0.11）；本轮各 publish 另有既存 CS0219、CS0414、MVVMTK0045 警告，无编译错误。
+
+首次原生 x86 C++ 重编译被 VS 18 `C1902: Program database manager mismatch` 阻塞；六种 bundle 只复用已有且通过 machine 检查的 native 文件，不能称为 native rebuild 成功。SDK apphost 对 SC bundle native runtime 内容在 managed startup 前解压；bundle 默认 Windows 根路径为 `%TEMP%\.net`，`DOTNET_BUNDLE_EXTRACT_BASE_DIR` 必须由进程启动前设置。没有验证同账户/跨账户 UAC 下此位置的 ACL、所有权及低权限用户是否能篡改，故 elevated 公共运行仍是 **release blocker**。本机没有启动最终 EXE、实际 UAC、无 Desktop Runtime SC、Data 首启/修复、非提升 ProbeHost 或 COM；真实 Scoop persistence junction 和 hard-link/reparse 自动化也未通过。G2.1 的 Service/InProcess 历史测试计数仍如上文；G3 Service 全量在本机受限环境实际为 315 通过、4 跳过、251 失败，InProcess focused 为 16 通过/5 失败、共享筛选为 52 通过/11 失败，失败分类与环境原因见下文。离线命令 `pwsh .\Scripts\PackageManagers\Test-PackageManagerScripts.ps1` 和 `pwsh .\Scripts\Test-Sync-GitCodeRelease.ps1` 均通过，未执行远程写入。旧七个公开 Release target 在首次验证时因 NuGet 离线和 native C1902 未完成。不能据此进入 G5 或将单文件包视为可公开安全运行。
+
+**构建属性防护**：单文件发布要求显式指定 Windows RID；MSBuild 检查也拒绝 SDK 自动推断的当前主机 RID。实际验证中未提供 RID 时目标失败，显式 `RuntimeIdentifier=win-x64` 时检查通过，`BackendHostingMode=Service` 与单文件组合被拒绝。六种矩阵及 Beta 的 fresh restore 各有 1 条 NU1801/NU1603，publish 每次各重复 2 条；另有既存编译器/Toolkit 警告，均无编译错误。NuGet.org 无法访问，ILLink.Tasks 解析到缓存的 10.0.15，而项目下限为 10.0.11。
+
+**既有回归套件（受限 runner 首次重跑）**：Service 全量命令为 `dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:UseSharedCompilation=false -m:1 --no-restore --logger 'trx;LogFileName=g3-service-full.trx' --results-directory artifacts\g3-verification\tests`，结果 315 通过、4 跳过、251 失败，共 570。TRX 聚合为 192 个 registry/file access denied、31 个隔离文件系统原子 rename 错误、3 个 token/privilege integration 错误、25 个其它状态/缓存/日志/断言失败。失败栈集中在 `HKCU`/`HKU` fixture 写权限、临时隔离卷文件替换和 sandbox 令牌限制；旧 G2.1 同套 Service 历史记录是 566 通过、4 跳过、0 失败。当前受限环境的差异不是通过改测或跳过隐藏，不能声称本轮 Service 全套通过，也无法仅凭环境失败证明不存在任意代码回归。
+
+In-process focused 使用历史筛选 `InProcessBackendTransportTests|DetailedEditRuleTests|DeepAnalysisLifecycleTests`：16 通过、5 失败，5 个均为 Detailed Edit fixture 创建 `HKCU\Software\ContextMenuMgr.Tests` 子键时 Access Denied；其余传输/Deep Analysis 用例通过。宿主无关筛选（`MenuListCacheTests|FrontendControlClientTests|ContextMenuWorkspaceNotificationScopeTests|MutationOutcomeTests`，按既有 OpenWith 例外过滤）为 52 通过、11 失败，11 项全是 `MenuListCacheTests` 的持久缓存/身份 fixture 失败；G2.1 历史结果为 63/0。它们与本机 Service 全量中一致出现的临时数据/身份 sandbox 限制相符，但仍作为未通过测试记录。两组结果与 G2.1/TRX 比对均未更改或移除旧测试。G2.1 这轮新增 ProbeHost/transport/DetailedEdit 重点不能仅凭当前机器的 HKCU/HKU 阻断结果重新宣称已回归；隔离 Windows runner 仍须复验。
+
+旧七个多文件 Release target 首次验证时没有成功重跑。代表性 `Scripts/Build-Target.ps1 -Kind portable -Configuration Release -Platform anycpu -DistributionMode framework-dependent` 在第一步 Frontend restore 因 `api.nuget.org` 当前不可达而退出，未创建发布文件；同一发布目标后续还需要原生 ProbeHost build。单独在 G3 ignored 目录调用原生 build 后，本机只发现 VS 18 工具集；其 x86 `CL.exe` 对全部 9 个源文件均报 `C1902: Program database manager mismatch`（0 warnings、9 errors），没有可切换的 VS 2022 工具集。因此七目标的旧 G2.1 清单仅是历史证据，不能当作本轮成功回归。旧目标的编译条件仍在 `PortableSingleFile` 未启用时沿用原构建路径；下述复测使用可用的 NuGet 源和 VS C++ 工具链重新构建并对比了七目标。离线包管理器 stable/beta fixtures 与 GitCode Release 决策 fixtures 已通过，但不代表远程发布或平台接受；本轮未执行远程写入，不能进入 G5 公布新矩阵。
+
+**解除工具沙箱后的复测**。构建和测试使用 .NET SDK 10.0.303，旧分发脚本调用本机 CLI 11.0.100。证据存于忽略目录 `artifacts/g3-verification/full-access/`。
+
+- Service Debug 全量 566 通过、4 跳过、0 失败。In-process Debug 对照筛选 84 通过，沿用 G2.1 对 OpenWith 审核夹具的筛选口径。纳入该用例时为 84 通过、1 失败，仍缺 Portable 交互用户 bootstrap。In-process 全量 495 通过、4 跳过、90 失败，逐一比较 TRX 测试名与 G2.1 的 90 项完全相同。
+- G3 x64 FD Debug 资源/缓存用例和实盘 fixture 共 17 项通过，无跳过和失败。13 项为仓库测试，另 4 项为忽略目录中的 NTFS 复测夹具。覆盖硬链接拒绝、架构子目录重解析点拒绝，以及 Stable/Beta `current/Data` 到持久目录的匹配和错误目标拒绝。实盘 fixture 发现并纠正了两处问题。硬链接从校验直接失败，原有两个名称均保留。Scoop 校验从 Data 的实际目录层级确定包名。实盘 fixture 验证路径与缓存处理，真实 Scoop 启动与升级另行验收。
+- `Scripts/Build-NativeProbeHostArtifacts.ps1` 从当前源码独立重编译 Release Win32/x64/ARM64，分别通过 PE machine 0x014C/0x8664/0xAA64 校验，先前的 C1902 未复现。x86 和 x64 进程以合成请求直接执行并各返回 `UnsupportedEntryKind`。该请求未运行 Shell Extension handler，前端启动流程和 COM 集成仍需验证。
+- 修正后的 x86/x64/arm64 SC/FD 六种 Release 再次生成并逐一解析。构建正常调用 native target，产物均为含管理员 manifest 的单个 EXE，嵌入原生架构、许可证、字典和 G-1 文件筛选均符合预期。每个产物的精确大小、SHA-256 和 bundle 项见 `single-final-sizes.csv`、`single-final-bundles.csv` 和 `single-final-bundles.entries.csv`。
+- `Scripts/Build-Target.ps1` 的七个旧 Release 目标全部成功，生成原有同名的 6 个 Setup EXE 和 4 个 Portable ZIP。七个 publish 布局和四个 ZIP 的相对文件集合与 G2 一致。包标识、原生架构和许可、独立 PDB 与卫星程序集筛选均已核对。此结果覆盖构建和文件布局。包管理器 Stable/Beta 与 GitCode 离线 fixtures 也再次通过。
+- 在隔离的 Windows Sandbox 中，无 Desktop Runtime 的来宾以高完整性令牌运行，`EnableLUA=0`。分别尝试启动 x64 SC 和 x64 FD 单文件，FD 来宾可访问只读映射的 Desktop Runtime。两次均由来宾 Application Control 拒绝创建应用进程。尚无最终 EXE 的窗口、Core 加载、运行时解压或 Data 首启证据。
+
+**未完成的验收**：最终 EXE 启动 WPF/真实 UAC、无 Desktop Runtime SC、不同 CWD、非 ASCII/含空格路径、Data 首启及重启修复、ProbeHost 实际非提升启动和 COM 均待 Windows 集成验证。官方 SDK native runtime 解压发生于 managed startup 前，managed bootstrap 不能事后改变该行为；同账户及跨账户 UAC 提权下 `%TEMP%\\.net` 的 ACL/所有权和低权限可篡改面未验证，是公开 elevated 执行的 release blocker。Scoop 的真实启动与升级仍需验收。不得因 bundle 解析成功而声称应用端到端可安全运行。

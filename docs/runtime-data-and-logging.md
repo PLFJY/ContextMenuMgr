@@ -17,6 +17,10 @@
 | `Cache/MenuLists` | 前端可丢弃的列表 DTO 缓存；不是状态库、授权或恢复备份 |
 | `Logs`、`Locks` | 日志与持久同步 lease，二者是根下同级目录 |
 
+### ProbeHost 持久缓存
+
+G3 单文件 Portable 把按目标 RID 支持的 ProbeHost native EXE 嵌入 Frontend 程序集，启动时由当前经过验证的原交互用户身份提取到 `Data/ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`。这是面向 Deep Analysis 的可重建副本，不是状态数据库或授权数据。启动校验文件类型、reparse、硬链接计数、SHA-256 和 PE machine；缺失或内容变化时用唯一临时文件、flush 和替换修复，运行前再核验一次。缓存对同一用户的 Data ACL 边界负责，不视为防同机其它获准写入者的可信区。实盘夹具覆盖 Stable 与 Beta 的 `current/Data` 到对应 `persist/<包名>/Data` 的 junction。实际 EXE 首次运行、Scoop 启动及跨账户 UAC 下的目录所有权仍需 Windows 集成验证；文件布局和官方 bundle native extraction 见[ProbeHost](deep-analysis-probehost.md#G3-单文件-portable)与[构建发布](build-and-release.md#G3-单文件-portable-验证)。
+
 后端在 logger/store 创建前 best-effort 修复根 ACL，预创建 Logs/Locks，给 Builtin Users Modify 并修复已有子项继承。前端保存设置遇到权限类失败时先走 `RepairRuntimeDataAcl` Pipe 并重试一次；Pipe 不可用才用 bootstrapper `repair-runtime-data-acl`。这是共享文件数据可写性修复，不是菜单注册表保护、ShellNew 解锁或隔离存储。不要把 ProgramData/Portable 文件当成防同机其他用户篡改的安全边界。
 
 `FrontendSettingsFile` 统一设置写入：同目录唯一临时文件、flush-to-disk、原子替换；按规范化路径的具名 mutex 串行短文件事务。提升的 Portable startup-mode 操作只更新两个生命周期字段，保留其它偏好，使用条件式核对防止覆盖外部策略；前端在这段事务期间保存其它偏好时保留磁盘中的生命周期值。初次 Portable 启动持久化默认设置，reset 原子保存默认而不靠删除文件表示策略。后端关机读策略遇到缺失/不可读/损坏不得从默认推导删除权限；前端加载损坏/不可读策略时也将自动移除保守置 false，避免窗口位置等无关保存把损坏文件转成删除授权；具体默认值和 unloaded-hive 保守限制见[生命周期](runtime-lifecycle.md#portable-自动移除-scm-注册)。共享可写数据仍不是授权边界，SCM 删除还要独立验证身份、实际配置与用户策略。

@@ -14,7 +14,11 @@ using Microsoft.Win32.SafeHandles;
 namespace ContextMenuMgr.Frontend.Services;
 
 /// <summary>Owns the verified desktop user's non-elevated token for the lifetime of the local host.</summary>
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+internal sealed class PortableInteractiveUser : IDisposable, IInteractiveFileOperationIdentity
+#else
 internal sealed class PortableInteractiveUser : IDisposable
+#endif
 {
     private const uint TokenAssignPrimary = 0x0001;
     private const uint TokenDuplicate = 0x0002;
@@ -43,6 +47,13 @@ internal sealed class PortableInteractiveUser : IDisposable
     }
 
     public BackendUserContext Context { get; }
+
+    public T RunAsInteractiveUser<T>(Func<T> action)
+    {
+        if (TryGetContext() is null)
+            throw new InvalidOperationException("The verified desktop user's profile is no longer available.");
+        return WindowsIdentity.RunImpersonated(_token, action);
+    }
 
     public static PortableInteractiveUser Resolve()
     {
