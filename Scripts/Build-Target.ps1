@@ -123,21 +123,17 @@ try {
                 -NuGetConfig $nuGetConfig
         }
         'portable' {
-            if ($DistributionMode -ne 'framework-dependent' -or $Platform -ne 'anycpu') {
-                throw 'Portable targets currently support only framework-dependent anycpu.'
-            }
-
-            $artifacts = Invoke-PortableFrameworkDependentBuildTarget `
+            $artifacts = Invoke-PortableSingleFileBuildTarget `
                 -Configuration $Configuration `
+                -DistributionMode $DistributionMode `
+                -Platform $Platform `
                 -FrontendProject $frontendProject `
-                -BackendProject $backendProject `
-                -TrayHostProject $trayHostProject `
-                -ProbeHostProject $probeHostProject `
                 -PublishRoot $publishRoot `
                 -DistRoot $distRoot `
                 -Version $Version `
                 -ArtifactProductName $artifactProductName `
-                -NuGetConfig $nuGetConfig
+                -NuGetConfig $nuGetConfig `
+                -RepoRoot $repoRoot
         }
         default {
             throw "Unsupported build target kind '$Kind'."

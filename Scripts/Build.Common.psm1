@@ -304,6 +304,11 @@ function Add-TrailingDirectorySeparator {
 function Resolve-IsccPath {
     param([Parameter(Mandatory)] [string] $RepoRoot)
 
+    if (-not [string]::IsNullOrWhiteSpace($env:INNO_SETUP_COMPILER)) {
+        Ensure-FileExists -Path $env:INNO_SETUP_COMPILER -Description 'Configured Inno Setup compiler (INNO_SETUP_COMPILER)'
+        return (Resolve-Path -LiteralPath $env:INNO_SETUP_COMPILER).Path
+    }
+
     $candidates = @(
         (Join-Path $RepoRoot "Installer\Inno Setup 6\ISCC.exe"),
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -968,38 +973,6 @@ function Copy-PublishDirectory {
     }
 }
 
-function New-PortableArchive {
-    param(
-        [Parameter(Mandatory)] [string] $PublishDir,
-        [Parameter(Mandatory)] [string] $DistRoot,
-        [Parameter(Mandatory)] [string] $ArtifactProductName,
-        [Parameter(Mandatory)] [string] $Version,
-        [Parameter(Mandatory)] [string] $DistributionMode,
-        [Parameter(Mandatory)] [string] $Platform
-    )
-
-    $platformLabel = Get-ArtifactPlatformLabel -Platform $Platform
-
-    if ($DistributionMode -eq "framework-dependent" -and $platformLabel -eq "anycpu") {
-        $archiveFileName = "$ArtifactProductName-$Version-framework-dependent-portable.zip"
-    }
-    else {
-        $archiveFileName = "$ArtifactProductName-$Version-$platformLabel-$DistributionMode-portable.zip"
-    }
-
-    $archivePath = Join-Path $DistRoot $archiveFileName
-
-    if (Test-Path -LiteralPath $archivePath) {
-        Remove-Item -LiteralPath $archivePath -Force
-    }
-
-    New-Item -ItemType Directory -Path $DistRoot -Force | Out-Null
-    Compress-Archive -Path (Join-Path $PublishDir "*") -DestinationPath $archivePath -CompressionLevel Optimal -Force
-    Ensure-FileExists -Path $archivePath -Description "Portable package"
-
-    return $archivePath
-}
-
 function Write-InstallerRuntimeInventory {
     param(
         [Parameter(Mandatory)] [string] $PublishDir,
@@ -1132,57 +1105,56 @@ function Invoke-InstallerBuildTarget {
     Ensure-FileExists -Path $installerPath -Description "Installer package"
     $artifacts.Add($installerPath) | Out-Null
 
-    if ($DistributionMode -eq "self-contained") {
-        $portablePublishDir = Join-Path $PublishRoot (Join-Path "_portable-staging" (Join-Path $DistributionMode $Platform))
-        Copy-PublishDirectory -SourceDir $publishDir -DestinationDir $portablePublishDir
-        Write-PackageManifest -PublishDir $portablePublishDir -PackageKind "Portable"
-
-        $portableArchive = New-PortableArchive `
-            -PublishDir $portablePublishDir `
-            -DistRoot $DistRoot `
-            -ArtifactProductName $ArtifactProductName `
-            -Version $Version `
-            -DistributionMode $DistributionMode `
-            -Platform $Platform
-        $artifacts.Add($portableArchive) | Out-Null
-    }
-
     return $artifacts.ToArray()
 }
 
-function Invoke-PortableFrameworkDependentBuildTarget {
+function Invoke-PortableSingleFileBuildTarget {
     param(
         [Parameter(Mandatory)] [string] $Configuration,
+        [Parameter(Mandatory)] [string] $DistributionMode,
+        [Parameter(Mandatory)] [string] $Platform,
         [Parameter(Mandatory)] [string] $FrontendProject,
-        [Parameter(Mandatory)] [string] $BackendProject,
-        [Parameter(Mandatory)] [string] $TrayHostProject,
-        [Parameter(Mandatory)] [string] $ProbeHostProject,
         [Parameter(Mandatory)] [string] $PublishRoot,
         [Parameter(Mandatory)] [string] $DistRoot,
         [Parameter(Mandatory)] [string] $Version,
         [Parameter(Mandatory)] [string] $ArtifactProductName,
-        [Parameter(Mandatory)] [string] $NuGetConfig
+        [Parameter(Mandatory)] [string] $NuGetConfig,
+        [Parameter(Mandatory)] [string] $RepoRoot
     )
 
-    $publishDir = Publish-Application `
-        -Configuration $Configuration `
-        -DistributionMode "framework-dependent" `
-        -Platform "anycpu" `
-        -FrontendProject $FrontendProject `
-        -BackendProject $BackendProject `
-        -TrayHostProject $TrayHostProject `
-        -ProbeHostProject $ProbeHostProject `
-        -PublishRoot $PublishRoot `
-        -NuGetConfig $NuGetConfig `
-        -PublishGroup "portable" `
-        -Version $Version `
-        -PackageKind "Portable"
+    if ($Platform -eq "anycpu") { throw "Single-file Portable targets require an explicit RID: win-x86, win-x64, or win-arm64." }
+    $runtimeIdentifier = Get-RuntimeIdentifier -Platform $Platform
+    $distribution = Get-DistributionModeOptions -DistributionMode $DistributionMode
+    $platformLabel = Get-ArtifactPlatformLabel -Platform $Platform
+    $publishDir = Join-Path $PublishRoot (Join-Path "portable-single-file" (Join-Path $DistributionMode $Platform))
+    $taskArtifactsRoot = Join-Path $PublishRoot (Join-Path "_artifacts-portable" (Join-Path $DistributionMode $Platform))
+    Remove-DirectoryIfExists -Path $publishDir
+    Remove-DirectoryIfExists -Path $taskArtifactsRoot
+    New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $taskArtifactsRoot -Force | Out-Null
 
-    return New-PortableArchive `
-        -PublishDir $publishDir `
-        -DistRoot $DistRoot `
-        -ArtifactProductName $ArtifactProductName `
-        -Version $Version `
-        -DistributionMode "framework-dependent" `
-        -Platform "anycpu"
+    $properties = @("-p:BackendHostingMode=InProcess", "-p:PortableSingleFile=true", "-p:SelfContained=$($distribution.SelfContained)")
+    $restoreArguments = New-DotNetRestoreArguments -ProjectPath $FrontendProject -RuntimeIdentifier $runtimeIdentifier -NuGetConfig $NuGetConfig -ArtifactsPath $taskArtifactsRoot
+    $restoreArguments += $properties
+    Invoke-External -FilePath "dotnet" -Arguments $restoreArguments -ErrorMessage "Portable restore failed ($runtimeIdentifier, $DistributionMode)"
+
+    $publishArguments = New-DotNetPublishArguments -ProjectPath $FrontendProject -Configuration $Configuration -RuntimeIdentifier $runtimeIdentifier -SelfContained $distribution.SelfContained -OutputPath $publishDir -ArtifactsPath $taskArtifactsRoot -InformationalVersion $Version
+    $publishArguments += $properties
+    Invoke-External -FilePath "dotnet" -Arguments $publishArguments -ErrorMessage "Portable single-file publish failed ($runtimeIdentifier, $DistributionMode)"
+
+    $executableName = "ContextMenuManagerPlus.Portable.exe"
+    $executablePath = Join-Path $publishDir $executableName
+    $verifier = Join-Path $RepoRoot "Scripts\Verify-PortableSingleFileArtifact.ps1"
+    Ensure-FileExists -Path $executablePath -Description "Portable single-file executable"
+    $verification = & powershell -NoProfile -ExecutionPolicy Bypass -File $verifier -PublishDirectory $publishDir -ExecutablePath $executablePath -RuntimeIdentifier $runtimeIdentifier -Version $Version -DistributionMode $DistributionMode
+    if ($LASTEXITCODE -ne 0) { throw "Portable bundle validation failed ($runtimeIdentifier, $DistributionMode)." }
+
+    $assetName = "$ArtifactProductName-$Version-$platformLabel-$DistributionMode-portable.exe"
+    $assetPath = Join-Path $DistRoot $assetName
+    New-Item -ItemType Directory -Path $DistRoot -Force | Out-Null
+    Copy-Item -LiteralPath $executablePath -Destination $assetPath -Force
+    Ensure-FileExists -Path $assetPath -Description "Portable Release asset"
+    $inventoryPath = Join-Path $PublishRoot "$assetName.inventory.json"
+    $verification | Set-Content -LiteralPath $inventoryPath -Encoding UTF8
+    return $assetPath
 }

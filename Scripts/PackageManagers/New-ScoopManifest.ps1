@@ -52,8 +52,27 @@ foreach ($assetName in @('scoopPortableX64', 'scoopPortableX86', 'scoopPortableA
     }
 }
 
+$expectedPortableAssets = [ordered] @{
+    scoopPortableX64 = "ContextMenuMgrPlus-$($metadata.assetVersion)-x64-self-contained-portable.exe"
+    scoopPortableX86 = "ContextMenuMgrPlus-$($metadata.assetVersion)-x86-self-contained-portable.exe"
+    scoopPortableArm64 = "ContextMenuMgrPlus-$($metadata.assetVersion)-arm64-self-contained-portable.exe"
+}
+foreach ($assetName in $expectedPortableAssets.Keys) {
+    $asset = $assets.assets.$assetName
+    if ([string] $asset.name -cne $expectedPortableAssets[$assetName]) {
+        throw "Asset manifest $assetName must identify '$($expectedPortableAssets[$assetName])'."
+    }
+    if ([string] $asset.url -match '#') { throw "Asset manifest $assetName URL must not already contain a download fragment." }
+    $assetUri = [Uri]::new([string] $asset.url)
+    if (($assetUri.Scheme -cne 'https') -or ($assetUri.Host -cne 'github.com') -or
+        ($assetUri.AbsolutePath -cne "/PLFJY/ContextMenuMgr/releases/download/$($metadata.tagName)/$($expectedPortableAssets[$assetName])")) {
+        throw "Asset manifest $assetName URL does not match the selected Release tag and filename."
+    }
+}
+
 $notes = @(
-    'Context Menu Manager Plus may ask to install or repair its Windows service for elevated menu operations.'
+    'Single-file Portable application. It requests administrator elevation when launched and keeps settings and menu state in its persistent Data directory.',
+    'An existing Context Menu Manager Plus Service may need to be stopped before first launch. Background monitoring and protection remain Installer capabilities.'
 )
 
 if ($metadata.channel -eq 'beta') {
@@ -62,7 +81,8 @@ if ($metadata.channel -eq 'beta') {
     $notes += 'Beta builds may contain regressions; use them only when you want to validate prerelease changes.'
 }
 
-$shortcutEntry = [object[]] @('ContextMenuManagerPlus.exe', [string] $metadata.scoopShortcutName)
+$portableFilename = 'ContextMenuManagerPlus.Portable.exe'
+$shortcutEntry = [object[]] @($portableFilename, [string] $metadata.scoopShortcutName)
 
 $manifest = [ordered] @{
     version = [string] $metadata.packageVersion
@@ -71,15 +91,15 @@ $manifest = [ordered] @{
     license = 'GPL-3.0-only'
     architecture = [ordered] @{
         '64bit' = [ordered] @{
-            url = [string] $assets.assets.scoopPortableX64.url
+            url = [string] $assets.assets.scoopPortableX64.url + "#/$portableFilename"
             hash = [string] $assets.assets.scoopPortableX64.sha256
         }
         '32bit' = [ordered] @{
-            url = [string] $assets.assets.scoopPortableX86.url
+            url = [string] $assets.assets.scoopPortableX86.url + "#/$portableFilename"
             hash = [string] $assets.assets.scoopPortableX86.sha256
         }
         'arm64' = [ordered] @{
-            url = [string] $assets.assets.scoopPortableArm64.url
+            url = [string] $assets.assets.scoopPortableArm64.url + "#/$portableFilename"
             hash = [string] $assets.assets.scoopPortableArm64.sha256
         }
     }

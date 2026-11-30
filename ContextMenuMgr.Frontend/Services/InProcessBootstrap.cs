@@ -87,7 +87,6 @@ internal static class InProcessBootstrap
 
                 if (PortableApprovalMigration.IsRequired(dataInspection))
                 {
-                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
                     if (!confirmApprovalConversion(dataInspection.PendingClassicApprovals))
                     {
                         _user.Dispose();

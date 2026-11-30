@@ -173,25 +173,64 @@ jobs:
         include:
           - kind: installer
             platform: win-x64
+            arch: x64
             distribution: self-contained
+            asset_suffix: Setup
           - kind: installer
             platform: win-x86
+            arch: x86
             distribution: self-contained
+            asset_suffix: Setup
           - kind: installer
             platform: win-arm64
+            arch: arm64
             distribution: self-contained
+            asset_suffix: Setup
           - kind: installer
             platform: win-x64
+            arch: x64
             distribution: framework-dependent
+            asset_suffix: Setup
           - kind: installer
             platform: win-x86
+            arch: x86
             distribution: framework-dependent
+            asset_suffix: Setup
           - kind: installer
             platform: win-arm64
+            arch: arm64
             distribution: framework-dependent
+            asset_suffix: Setup
           - kind: portable
-            platform: anycpu
+            platform: win-x64
+            arch: x64
+            distribution: self-contained
+            asset_suffix: portable
+          - kind: portable
+            platform: win-x86
+            arch: x86
+            distribution: self-contained
+            asset_suffix: portable
+          - kind: portable
+            platform: win-arm64
+            arch: arm64
+            distribution: self-contained
+            asset_suffix: portable
+          - kind: portable
+            platform: win-x64
+            arch: x64
             distribution: framework-dependent
+            asset_suffix: portable
+          - kind: portable
+            platform: win-x86
+            arch: x86
+            distribution: framework-dependent
+            asset_suffix: portable
+          - kind: portable
+            platform: win-arm64
+            arch: arm64
+            distribution: framework-dependent
+            asset_suffix: portable
 
     steps:
       - name: Checkout selected source
@@ -220,7 +259,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ContextMenuMgrPlus-${{ needs.resolve-metadata.outputs.release_tag }}-${{ matrix.platform }}-${{ matrix.distribution }}-${{ matrix.kind }}
-          path: build/dist/*
+          path: build/dist/ContextMenuMgrPlus-${{ needs.resolve-metadata.outputs.release_version }}-${{ matrix.arch }}-${{ matrix.distribution }}-${{ matrix.asset_suffix }}.exe
           if-no-files-found: error
 
   create-release:
@@ -298,13 +337,32 @@ jobs:
 
       - name: Flatten artifacts
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.resolve-metadata.outputs.release_version }}
         run: |
-          New-Item -ItemType Directory -Force -Path build/dist | Out-Null
-          Get-ChildItem -LiteralPath downloaded-artifacts -Recurse -File |
-            Where-Object { $_.Extension -in '.exe', '.zip' } |
-            ForEach-Object {
-              Copy-Item -LiteralPath $_.FullName -Destination (Join-Path 'build/dist' $_.Name) -Force
+          $ErrorActionPreference = 'Stop'
+          $version = $env:RELEASE_VERSION
+          if ([string]::IsNullOrWhiteSpace($version) -or $version -notmatch '^[0-9A-Za-z.+-]+$') { throw "Invalid release asset version '$version'." }
+          $expected = @(
+            foreach ($arch in @('x86', 'x64', 'arm64')) {
+              foreach ($distribution in @('self-contained', 'framework-dependent')) {
+                "ContextMenuMgrPlus-$version-$arch-$distribution-Setup.exe"
+                "ContextMenuMgrPlus-$version-$arch-$distribution-portable.exe"
+              }
             }
+          ) | Sort-Object
+          New-Item -ItemType Directory -Force -Path build/dist | Out-Null
+          $downloaded = @(Get-ChildItem -LiteralPath downloaded-artifacts -Recurse -File -Force)
+          $downloadedNames = @($downloaded | ForEach-Object Name)
+          $missing = @($expected | Where-Object { $_ -notin $downloadedNames })
+          $unexpected = @($downloadedNames | Where-Object { $_ -notin $expected })
+          $duplicates = @($downloadedNames | Group-Object | Where-Object Count -gt 1 | ForEach-Object Name)
+          if ($downloaded.Count -ne 12 -or $missing.Count -gt 0 -or $unexpected.Count -gt 0 -or $duplicates.Count -gt 0) {
+            throw "Downloaded Release matrix mismatch. Missing=[$($missing -join ', ')]; unexpected=[$($unexpected -join ', ')]; duplicate=[$($duplicates -join ', ')]."
+          }
+          foreach ($file in $downloaded) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path 'build/dist' $file.Name) }
+          $staged = @(Get-ChildItem -LiteralPath build/dist -File -Force | ForEach-Object Name | Sort-Object)
+          if (($staged -join "`n") -cne ($expected -join "`n")) { throw 'Release staging directory does not contain the exact expected twelve EXE filenames.' }
 
       - name: Append SHA256 table
         shell: pwsh
@@ -349,8 +407,7 @@ jobs:
             throw 'Draft Release metadata differs from the selected tag or source commit.'
           }
 
-          $localFiles = @(Get-ChildItem -LiteralPath 'build/dist' -File |
-            Where-Object { $_.Extension -in '.exe', '.zip' })
+          $localFiles = @(Get-ChildItem -LiteralPath 'build/dist' -File -Filter '*.exe')
           $uploaded = @($release.assets)
           if ($localFiles.Count -eq 0 -or $uploaded.Count -ne $localFiles.Count) {
             throw "Asset count mismatch: local=$($localFiles.Count), uploaded=$($uploaded.Count)."

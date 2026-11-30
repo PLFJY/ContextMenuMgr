@@ -28,6 +28,8 @@ G3 单文件 Portable 把按目标 RID 支持的 ProbeHost native EXE 嵌入 Fro
 
 In-process 在确认固定 Service 停止之前不打开可写状态和设置。Service 重新启动时，入口和提交前的 SCM 检查拒绝当前请求。`Data` reparse point 只接受 Scoop Stable/Beta 包版本目录中精确指向同一 Scoop 根 `persist/<package-id>/Data` 的目标；目标持久目录链自身必须是普通目录。此策略同时支持 `<package-id>/current` junction 转到版本目录，不将任意外部 Data link 当成可迁移/共享数据。Windows NTFS Junction 测试覆盖了 Stable、Beta、current/版本路径及跨包错误目标；真实 Scoop 安装、启动和升级仍需单独验收。已有的原子写入、旧包同步锁和日志锁继续处理各自的短事务。启动失败在所有权验证完成前通过对话框和诊断跟踪报告，避免写正常日志。
 
+Portable 主 EXE 的默认 basename 是发行约定，不是数据身份；重命名不改变 `Data` 相对 EXE 所在目录的位置。Scoop 将该 EXE 保存为 `ContextMenuManagerPlus.Portable.exe`，并通过原有 `persist: Data` 把该目录链接到各自包的持久根。stable 与 beta 不共用数据；升级时由 Scoop 维护版本目录和持久 junction，不由安装器脚本迁移或删除数据。数据字段、迁移与 host identity 兼容要求见本节和[Portable 基线](portable-refactoring-baseline.md#持久数据兼容)。
+
 ## Installer 与 Portable 迁移
 
 In-process 保留现有本地 Data 和 Scoop 持久目录。发现当前用户与本机的持久指纹一致、且含遗留审批时，会单独请求确认。只对读回可识别来源的 classic、Win11、WPS 记录取消审批标志。普通启用状态以读回为准。缺失、替换、存在冲突或无法核实的记录保留，删除备份和 OpenWith section 原样保留。持续保护的 ACL 不随审批转换移除。Portable 在普通操作中检查受影响的物理保护根，必要时提示回原运行时核实旧策略。

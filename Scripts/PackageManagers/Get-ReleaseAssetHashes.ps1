@@ -33,9 +33,9 @@ function Get-AssetDefinition {
         wingetX64 = "ContextMenuMgrPlus-$Version-x64-self-contained-Setup.exe"
         wingetX86 = "ContextMenuMgrPlus-$Version-x86-self-contained-Setup.exe"
         wingetArm64 = "ContextMenuMgrPlus-$Version-arm64-self-contained-Setup.exe"
-        scoopPortableX64 = "ContextMenuMgrPlus-$Version-x64-self-contained-portable.zip"
-        scoopPortableX86 = "ContextMenuMgrPlus-$Version-x86-self-contained-portable.zip"
-        scoopPortableArm64 = "ContextMenuMgrPlus-$Version-arm64-self-contained-portable.zip"
+        scoopPortableX64 = "ContextMenuMgrPlus-$Version-x64-self-contained-portable.exe"
+        scoopPortableX86 = "ContextMenuMgrPlus-$Version-x86-self-contained-portable.exe"
+        scoopPortableArm64 = "ContextMenuMgrPlus-$Version-arm64-self-contained-portable.exe"
     }
 }
 

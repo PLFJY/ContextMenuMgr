@@ -97,13 +97,20 @@ foreach ($uploadPathCase in $uploadPathCases) {
     Assert-True ($actualPath -ceq $expectedPath) "Upload URL path must URI-encode '$($uploadPathCase.FileName)'."
 }
 
-$expected = @((New-Asset 'installer x64.exe'), (New-Asset 'portable.zip'), (New-Asset '说明.txt'))
+$expected = @(
+    foreach ($arch in @('x86', 'x64', 'arm64')) {
+        foreach ($distribution in @('self-contained', 'framework-dependent')) {
+            New-Asset "ContextMenuMgrPlus-1.8.2-$arch-$distribution-Setup.exe"
+            New-Asset "ContextMenuMgrPlus-1.8.2-$arch-$distribution-portable.exe"
+        }
+    }
+)
 $none = Get-GitCodeAssetPlan -ExpectedAssets $expected -ExistingAssets @()
-Assert-True ($none.Missing.Count -eq 3 -and $none.AlreadyPresent.Count -eq 0) 'Zero target assets must plan all uploads.'
-$one = Get-GitCodeAssetPlan -ExpectedAssets $expected -ExistingAssets (New-Asset 'portable.zip')
-Assert-True ($one.Missing.Count -eq 2 -and $one.AlreadyPresent.Count -eq 1) 'Scalar target asset must be normalized.'
-$partial = Get-GitCodeAssetPlan -ExpectedAssets $expected -ExistingAssets @((New-Asset 'installer x64.exe'), (New-Asset 'portable.zip'))
-Assert-True ($partial.Missing.Count -eq 1 -and $partial.AlreadyPresent.Count -eq 2) 'Partial target assets must only plan missing names.'
+Assert-True ($none.Missing.Count -eq 12 -and $none.AlreadyPresent.Count -eq 0) 'A new release with no target assets must plan all twelve uploads.'
+$one = Get-GitCodeAssetPlan -ExpectedAssets $expected -ExistingAssets $expected[0]
+Assert-True ($one.Missing.Count -eq 11 -and $one.AlreadyPresent.Count -eq 1) 'Scalar target asset must be normalized.'
+$partial = Get-GitCodeAssetPlan -ExpectedAssets $expected -ExistingAssets $expected[0..10]
+Assert-True ($partial.Missing.Count -eq 1 -and $partial.AlreadyPresent.Count -eq 11) 'Partial twelve-asset target must only plan missing names.'
 
 Assert-True (-not (Test-GitCodeTransientStatus -StatusCode 401)) '401 must not retry.'
 Assert-True (-not (Test-GitCodeTransientStatus -StatusCode 403)) '403 must not retry.'
@@ -121,9 +128,14 @@ Assert-Throws { Assert-GitCodeUploadSucceeded -Succeeded $false -FileName 'bad.e
 $sourceRelease.prerelease = $false
 $sourceRelease.assets = $expected
 $matchingTarget = [pscustomobject]@{ tag_name = 'v1.7.4'; target_commitish = '0123456789abcdef'; name = $sourceRelease.name; body = $markdown; prerelease = $false; release_status = 'latest'; assets = $expected }
-Assert-True ((Assert-GitCodeReleaseParity -GitHubRelease $sourceRelease -GitCodeRelease $matchingTarget) -eq 3) 'Matching release must verify every expected asset.'
-$missingTarget = [pscustomobject]@{ tag_name = 'v1.7.4'; target_commitish = '0123456789abcdef'; name = $sourceRelease.name; body = $markdown; prerelease = $false; release_status = 'latest'; assets = @((New-Asset 'portable.zip')) }
+Assert-True ((Assert-GitCodeReleaseParity -GitHubRelease $sourceRelease -GitCodeRelease $matchingTarget) -eq 12) 'Matching release must verify all twelve distribution assets.'
+$missingTarget = [pscustomobject]@{ tag_name = 'v1.7.4'; target_commitish = '0123456789abcdef'; name = $sourceRelease.name; body = $markdown; prerelease = $false; release_status = 'latest'; assets = @((New-Asset 'ContextMenuMgrPlus-1.8.2-x64-self-contained-portable.zip')) }
 Assert-Throws { Assert-GitCodeReleaseParity -GitHubRelease $sourceRelease -GitCodeRelease $missingTarget } 'Final verification must fail for a missing asset.'
+# Synchronization remains format-agnostic for old Releases; it preserves their
+# published ZIP names without treating them as current build targets.
+$historicalZip = @((New-Asset 'ContextMenuMgrPlus-1.8.1-x64-self-contained-portable.zip'))
+$historicalPlan = Get-GitCodeAssetPlan -ExpectedAssets $historicalZip -ExistingAssets @()
+Assert-True ($historicalPlan.Missing.Count -eq 1 -and $historicalPlan.Missing[0].name -like '*.zip') 'Historical ZIP synchronization remains supported.'
 Assert-Throws { Test-ReleaseAssetFilename -Name 'folder/file.exe' } 'Nested filenames must not escape the download directory.'
 
 Write-Host 'Sync-GitCodeRelease pure decision tests passed.'

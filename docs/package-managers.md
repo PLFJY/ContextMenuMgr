@@ -38,16 +38,20 @@ Stable PackageVersion 是 tag 去 v；Beta 使用 published_at 的 UTC 时间，
 
 | 用途 | 文件名（arch = x64 / x86 / arm64） |
 | --- | --- |
-| Scoop | `ContextMenuMgrPlus-<assetVersion>-<arch>-self-contained-portable.zip` |
+| Scoop | `ContextMenuMgrPlus-<assetVersion>-<arch>-self-contained-portable.exe` |
 | winget | `ContextMenuMgrPlus-<assetVersion>-<arch>-self-contained-Setup.exe` |
 
-Scoop architecture=64bit/32bit/arm64 各 URL/hash，无顶层 url/hash；不能选 FD anycpu zip 代替。manifest notes 提醒可能安装/修复服务，Beta 提醒回归风险。Scoop 使用 GPL-3.0-only。
+Scoop architecture=64bit/32bit/arm64 各精确选择对应 SC EXE。hash 由脚本下载指定文件后按实际字节计算；URL 的 `#/ContextMenuManagerPlus.Portable.exe` fragment 只规定 Scoop 本地保存名，不参与 GitHub 资产匹配或 hash 输入。Validator 同时核对路径文件名、fragment、SC、架构和 SHA-256。不能用 FD EXE、Installer Setup 或旧 ZIP 替代。
+
+旧 GitHub Releases 和 Stable/Beta Scoop 包身份不变。当前生成器只接受完整的新 SC Portable EXE 资产集；处理缺少 EXE 或混合新旧资产的历史 Release 会失败，不回退 ZIP、不以版本 cutoff 猜布局。v1.8.1 ZIP 只保留给既有用户升级行为验证；其真实固定 manifest 和发布 ZIP 见[Portable 基线迁移证据](portable-refactoring-baseline.md#旧-portable-迁移输入)。
+
+生成的 EXE 保存为 `ContextMenuManagerPlus.Portable.exe`，shortcut 仍使用 Stable/Beta 既有显示名。Scoop 直接解包该 EXE，不调用 installer/post-install，不注册或启动 Service，也不要求 Scoop 安装本身提权。Portable 在启动时请求管理员权限；设置、状态、备份、ProbeHost 缓存等留在版本目录的 `Data` junction，persist 仍为各包各自的 `Data`。Stable 与 Beta 数据目录互不共享。Notes 简要说明 Single-file Portable、启动提权、已有 Service 需先停止以及保护/监控是 Installer 能力；Beta 继续附带回归警告。License 仍为 GPL-3.0-only。
 
 `release-metadata.json`、`release-assets.json`、`scoop/*.json`、`winget/*.yaml` 和 staging `winget-validation-output.txt` 上传到 `build/package-managers` 对应 artifact。hash 是下载所得，不是 fixture；package 脚本没有重新验证主 EXE/installer PE 与 filename 的映射，仍需上游构建/layout 和实际安装检查。
 
 ## Scoop 生成、验证与写入
 
-[New-ScoopManifest](../Scripts/PackageManagers/New-ScoopManifest.ps1) 生成单渠道 manifest；[Test-ScoopManifest](../Scripts/PackageManagers/Test-ScoopManifest.ps1) 检查文件名/版本、三架构、SC URL、license、Data、互斥 pre_install、shortcuts 的二维数组形状。
+[New-ScoopManifest](../Scripts/PackageManagers/New-ScoopManifest.ps1) 生成单渠道 manifest；[Test-ScoopManifest](../Scripts/PackageManagers/Test-ScoopManifest.ps1) 检查包名/版本、准确 assetVersion 文件名、三架构到本地 Portable EXE 的 URL fragment、64 位 SHA-256、SC URL、license、Data、互斥 pre_install、shortcuts 的二维数组形状。它拒绝 ZIP、FD、Setup 或 filename/architecture 混用。
 
 `ConvertFrom-Json` 会受到单对象/数组和管道枚举影响。此 validator 使用 `-NoEnumerate`，检查首个 shortcut 是 IList、重新序列化以 `[[` 开始；workflow 显式用 **pwsh** 调用。该参数不因脚本标注 Requires 5.1 就自动存在于 Windows PowerShell 5.1，不能把所有 package scripts 一概称为 5.1 端到端兼容。其它 JSON 输入按自己的结构处理，不以 `.Count` 单独推断数组类型。
 
@@ -103,6 +107,6 @@ workflow 用 hashtable `$arguments` splatting 添加 DryRun switch；脚本内 G
 pwsh .\Scripts\PackageManagers\Test-PackageManagerScripts.ps1
 ```
 
-真实验收依次保留：Release 类型/资产清单、下载 hash、两个 staging validator 输出、artifact、Scoop diff/push commit、winget 最终路径验证/fork commit/PR 链接、checks/review/CLA、最终 merge 与用户索引/安装。Stable/Beta 分开，验证三架构选择、SC/FD 不混、包内 Portable marker、Data 持久化和服务健康。没有执行到的阶段写未验证，不补推结论。
+真实验收依次保留：Release 类型/完整十二资产清单、下载 hash、两个 staging validator 输出、artifact、Scoop diff/push commit、winget 最终路径验证/fork commit/PR 链接、checks/review/CLA、最终 merge 与用户索引/安装。Stable/Beta 分开，验证三架构选择、SC/FD 不混、Portable 版本目录只含单 EXE、Data 持久化和服务健康。G5 已用真实 Scoop CLI 在隔离 root 完成 ZIP→本地产生的 SC EXE 安装、两次 EXE 更新、URL fragment/hash、快捷方式和 synthetic `Data` 文件持久化；旧 ZIP 是 G4 本地重建包，不是公开 Release 文件。固定 v1.8.1 Stable manifest 可从 `841757330da9416375ab0e917aac07efb4dddc57` 复现，但本机下载对应公开 ZIP 时 `curl.exe` 返回 Schannel TLS 握手失败（exit 35），所以真实公开 ZIP 的迁移验收仍未完成并属于 G6。证据在忽略目录 `artifacts/g5-verification/scoop-upgrade/isolated-run2/`；该隔离测试新建的 Start Menu shortcut 已移除，用户 Scoop root 与公开 bucket 未改动。没有执行到的阶段写未验证，不补推结论。
 
 变更触发器、版本/渠道、资产名、manifest schema、变量/secret、验证输出或提交策略时更新本文；保留 docs/package-managers.md 稳定路径，因为现有 CI paths 直接引用它。

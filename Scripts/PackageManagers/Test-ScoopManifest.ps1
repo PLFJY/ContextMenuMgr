@@ -7,7 +7,10 @@ param(
     [string] $ExpectedAppName,
 
     [Parameter(Mandatory)]
-    [string] $ExpectedVersion
+    [string] $ExpectedVersion,
+
+    [Parameter(Mandatory)]
+    [string] $ExpectedAssetVersion
 )
 
 Set-StrictMode -Version Latest
@@ -39,13 +42,22 @@ Assert-True -Condition ($manifest.PSObject.Properties.Name -notcontains 'url') -
 Assert-True -Condition ($manifest.PSObject.Properties.Name -notcontains 'hash') -Message 'Scoop manifest must not emit top-level hash.'
 Assert-True -Condition ($null -ne $manifest.architecture) -Message 'Scoop architecture block is missing.'
 
+$expectedAssets = @{
+    '64bit' = "ContextMenuMgrPlus-$ExpectedAssetVersion-x64-self-contained-portable.exe"
+    '32bit' = "ContextMenuMgrPlus-$ExpectedAssetVersion-x86-self-contained-portable.exe"
+    'arm64' = "ContextMenuMgrPlus-$ExpectedAssetVersion-arm64-self-contained-portable.exe"
+}
+$portableFilename = 'ContextMenuManagerPlus.Portable.exe'
 foreach ($architectureName in @('64bit', '32bit', 'arm64')) {
     $architecture = $manifest.architecture.$architectureName
     Assert-True -Condition ($null -ne $architecture) -Message "Scoop architecture.$architectureName is missing."
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace([string] $architecture.url)) -Message "Scoop architecture.$architectureName.url is missing."
     Assert-True -Condition ([string] $architecture.hash -match '^[A-Fa-f0-9]{64}$') -Message "Scoop architecture.$architectureName.hash is not a 64-character SHA256 hex string."
-    Assert-True -Condition ([string] $architecture.url -match 'self-contained-portable\.zip') -Message "Scoop architecture.$architectureName.url must point to a self-contained portable zip."
-    Assert-True -Condition ([string] $architecture.url -notmatch 'framework-dependent') -Message "Scoop architecture.$architectureName.url must not point to a framework-dependent asset."
+    $uri = [Uri] ([string] $architecture.url -replace '#.*$', '')
+    $assetName = [System.IO.Path]::GetFileName($uri.AbsolutePath)
+    Assert-True -Condition ($assetName -ceq $expectedAssets[$architectureName]) -Message "Scoop architecture.$architectureName.url must select exact asset '$($expectedAssets[$architectureName])'."
+    Assert-True -Condition ([string] $architecture.url -ceq ($uri.AbsoluteUri + "#/$portableFilename")) -Message "Scoop architecture.$architectureName.url must map to '$portableFilename'."
+    Assert-True -Condition ([string] $architecture.url -notmatch 'framework-dependent|\.zip(?:#|$)') -Message "Scoop architecture.$architectureName.url must not select FD or ZIP assets."
 }
 
 Assert-True -Condition ([string] $manifest.license -eq 'GPL-3.0-only') -Message "Scoop license must be GPL-3.0-only."
@@ -65,7 +77,7 @@ Assert-True -Condition ($shortcuts[0] -is [System.Collections.IList]) -Message '
 
 $firstShortcut = $shortcuts[0]
 Assert-True -Condition ($firstShortcut.Count -ge 2) -Message 'Scoop first shortcut entry must contain target and shortcut name.'
-Assert-True -Condition ([string] $firstShortcut[0] -eq 'ContextMenuManagerPlus.exe') -Message 'Scoop first shortcut target must be ContextMenuManagerPlus.exe.'
+Assert-True -Condition ([string] $firstShortcut[0] -eq $portableFilename) -Message "Scoop first shortcut target must be $portableFilename."
 Assert-True -Condition ([string] $firstShortcut[1] -eq $expectedShortcutName) -Message "Scoop first shortcut name must be '$expectedShortcutName'."
 
 $shortcutJson = ConvertTo-Json -InputObject $manifest.shortcuts -Depth 10 -Compress

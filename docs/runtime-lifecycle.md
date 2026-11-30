@@ -6,11 +6,11 @@
 
 [Program](../ContextMenuMgr.Backend/Program.cs) 先识别一次性 `--service-bootstrap` 及字典校验入口，再进入服务运行；[BackendWindowsService](../ContextMenuMgr.Backend/Hosting/BackendWindowsService.cs) 的 OnStart 调度 `BackendRuntime.StartAsync`，启停原因交给 [ServiceLifecyclePolicy](../ContextMenuMgr.Backend/Hosting/ServiceLifecyclePolicy.cs)。组合顺序见[模块地图](architecture-overview.md)。SCM Running 与 runtime/Pipe 就绪是不同状态。
 
-宿主在 `BackendCore` 组装后将同一个 catalog 和 OpenWith coordinator 接到 monitor，再接 Pipe 的分发与通知，最后创建用户 Session launcher。Pipe 先启动，持续监控随后启动。Installer 与现有 Portable ZIP 均使用这个宿主，Portable 专用退出依旧由实际 Pipe 连接和 SCM 所有权授权。
+宿主在 `BackendCore` 组装后将同一个 catalog 和 OpenWith coordinator 接到 monitor，再接 Pipe 的分发与通知，最后创建用户 Session launcher。Pipe 先启动，持续监控随后启动。Installer 与历史 Service 托管 Portable ZIP 使用这个宿主；当前公开 Portable 使用 In-process host，不创建该 Service Runtime。历史 Portable 专用退出仍由实际 Pipe 连接和 SCM 所有权授权。
 
-In-process 由 `BackendHostingMode=InProcess` 在编译期选择，默认仍为 Service。历史 Portable ZIP 沿用 Service 宿主。In-process 不创建 SCM 服务、Pipe server、monitor、WTS launcher 或 TrayHost。启动顺序与服务状态检查见[Portable 运行时与服务暂停](#portable-与已注册-service-共存)。
+In-process 由 `BackendHostingMode=InProcess` 在编译期选择，默认仍为 Service。历史多文件 Portable ZIP 沿用 Service 宿主；当前公开 Portable 是 RID-specific 单文件 In-process EXE，不创建 SCM 服务、Pipe server、monitor、WTS launcher 或 TrayHost。启动顺序与服务状态检查见[Portable 运行时与服务暂停](#portable-与已注册-service-共存)。
 
-关闭主窗口即关闭应用。在 ServiceProvider disposal 时先阻止 transport 新请求，再等待已接纳操作结束并释放 runtime/state、logger 和用户 token，最多等待 15 秒；超时明确记为未确认，不能视为操作已回滚。该策略不发送 `RequestShutdown`/`RequestPortableExit`，不停止已有服务。旧 Service 托管安装与 Portable ZIP 的关闭事务保持原路径。实现和验证限制见[Portable 重构基线](portable-refactoring-baseline.md#G2-实现与验证)。
+关闭主窗口即关闭应用。在 ServiceProvider disposal 时先阻止 transport 新请求，再等待已接纳操作结束并释放 runtime/state、logger 和用户 token，最多等待 15 秒；超时明确记为未确认，不能视为操作已回滚。该策略不发送 `RequestShutdown`/`RequestPortableExit`，不停止已有服务。Installer 的服务关闭与旧服务式 ZIP 生命周期保持原路径。实现和验证限制见[Portable 重构基线](portable-refactoring-baseline.md#G2-实现与验证)。
 
 ## 安装、修复与移除服务
 
@@ -141,7 +141,7 @@ Portable 重开在 Ping/修复之前通过 [PortableServiceStartup](../ContextMe
 
 In-process 启动先取得单实例 mutex、核对 Data 路径和交互用户，然后查询固定 `ContextMenuManagerPlusService` 的 SCM 状态。不存在或已停止即可继续。正在启动或停止时有界等待。运行或暂停时先征得用户确认，再发送普通 SCM Stop，不停止依赖服务。只有重新查询确认服务已停止或不存在才继续。失败和超时显示实际 Windows 错误或最后状态，用户可重试或取消。启动提示、失败文本和标题使用 `Strings.resx` 英文、简体中文及繁体中文资源，按当前 Windows UI 语言显示；MessageBox 按钮由 Windows 提供本地化标签。注册、ImagePath、启动类型和恢复设置保持原状，Portable 退出不重启服务。主机 x64 SC 已实测确认停服，用户随后报告 Installer 前端可恢复 Backend；当前 SCM 查询仍为 Stopped/Automatic，ImagePath 和 LocalSystem account 与安装值一致。明确取消分支、失败/超时交互及停服后的窗口可见性仍需单独验证。
 
-当前 Backend 与 v1.8.1 都会按 `ContextMenuManagerPlus` 进程名回收前端。旧 `keep-frontend-on-service-stop.marker` 位于 Service 自己的 Data 根，正常停服时读取并删除，已经进入 StopPending 时放置可能太迟。In-process 使用 `ContextMenuManagerPlus.Portable.exe`，避免旧版按名回收。不要将它重命名为历史前端名 `ContextMenuManagerPlus.exe`。现有 Installer 和旧 ZIP 仍使用原名称。
+新 Service 的前端/TrayHost 识别以预期部署 image path 和 SessionId 核验进程；相同文件名但路径不同或镜像不可读的进程不会被终止。Portable EXE 的名字不决定宿主，可使用下载的版本化名字或任意用户名字；In-process 单实例与宿主模式均不依赖文件名。已发布的旧 Service 二进制仍只按进程名回收前端，无法在本轮远程修复。若旧 Service 因此终止了一个改名 Portable，用户可在旧 Service 完全停止后重新启动 Portable；不要求用户改名或使用自重启机制。
 
 Portable 不轮询服务。Core 请求在入口复查 SCM，状态库加载（可能触发恢复或升级）和提交、设置保存也复查。服务已重启或状态无法确认时拒绝当前操作。这个检查不能阻止旧版在状态读取后启动，也不替代现有原子写入和注册表回滚。
 
@@ -163,7 +163,7 @@ Restart Explorer 通过 Pipe 解析前端 Session，`ExplorerRestartService` 只
 
 旧 `ContextMenuManagerService` 清理由 bootstrapper 和 installer 实际调用，保留到维护者明确停止支持旧服务名安装；历史发布下限尚未完整核实。无调用的旧 Frontend PowerShell 生命周期脚本已经由 bootstrapper 取代，不应恢复平行实现。
 
-`KillFrontendProcessesForActiveSession` 在 targetSessionId<0 时的条件会匹配全部同名 Frontend，未严格 fail-closed；部署停止/无 Session 场景需核查该现有行为。前述“所选 Session”是正常可解析路径，不覆盖此例外。
+当前 Service 将进程名只用作候选筛选；Frontend 与 TrayHost 的停止/运行判定还要求进程未退出、SessionId 匹配且读取到的 image path 与该部署的预期 EXE 完整路径一致。无可用 Session、镜像不可读或路径不一致时不终止该进程。`ServiceLifecycleTests.FrontendDeploymentProcessMatchRequiresExpectedImageAndSession` 覆盖同名异路径、错误 Session、不可读 image path 和已退出进程；真实 SCM/多用户桌面集成仍须在 Windows 验收。
 
 当前服务创建默认 LocalSystem；已存在服务修复更新 binary/startup/recovery，不统一重配 account、token DACL 或 SCM RequiredPrivileges。不要仅由服务名推断部署身份。Frontend 使用 **Global** 单实例 mutex，不是每 Session 独立前端；跨用户同时激活、RDP/快速切换和全局 mutex 的实际体验仍须验收，不能由 TrayHost 的用户 Session 启动推导整个应用多实例隔离。
 

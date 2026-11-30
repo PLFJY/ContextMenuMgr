@@ -176,14 +176,13 @@ foreach ($distributionMode in $DistributionModes) {
             Platform = $platform
             DistributionMode = $distributionMode
         }) | Out-Null
+        $tasks.Add([pscustomobject]@{
+            Kind = 'portable'
+            Platform = $platform
+            DistributionMode = $distributionMode
+        }) | Out-Null
     }
 }
-
-$tasks.Add([pscustomobject]@{
-    Kind = 'portable'
-    Platform = 'anycpu'
-    DistributionMode = 'framework-dependent'
-}) | Out-Null
 
 $pwshCommand = Get-Command pwsh -ErrorAction SilentlyContinue
 if ($pwshCommand -and $pwshCommand.Source) {
@@ -289,14 +288,24 @@ if ($failedTargets.Count -gt 0) {
     throw 'Build failed.'
 }
 
-$artifacts = @(Get-ChildItem -LiteralPath $distRoot -File |
-    Where-Object { $_.Extension -in '.exe', '.zip' } |
-    Sort-Object Name |
-    ForEach-Object { $_.FullName })
-
-if ($artifacts.Count -eq 0) {
-    throw "No artifacts were produced in $distRoot."
+$expectedAssets = @(
+    foreach ($task in $tasks) {
+        $arch = switch ($task.Platform) { 'win-x86' { 'x86' } 'win-x64' { 'x64' } 'win-arm64' { 'arm64' } }
+        $distributionLabel = if ($task.DistributionMode -eq 'self-contained') { 'self-contained' } else { 'framework-dependent' }
+        $suffix = if ($task.Kind -eq 'installer') { 'Setup.exe' } else { 'portable.exe' }
+        "ContextMenuMgrPlus-$version-$arch-$distributionLabel-$suffix"
+    }
+)
+$actualFiles = @(Get-ChildItem -LiteralPath $distRoot -File -Force | Sort-Object Name)
+$actualNames = @($actualFiles | ForEach-Object Name)
+$expectedSorted = @($expectedAssets | Sort-Object -Unique)
+if ($expectedSorted.Count -ne $tasks.Count) { throw 'Build task matrix contains duplicate release filenames.' }
+$unexpected = @($actualNames | Where-Object { $_ -notin $expectedSorted })
+$missing = @($expectedSorted | Where-Object { $_ -notin $actualNames })
+if ($actualFiles.Count -ne $tasks.Count -or $unexpected.Count -gt 0 -or $missing.Count -gt 0) {
+    throw "Release artifact matrix mismatch. Missing=[$($missing -join ', ')]; unexpected=[$($unexpected -join ', ')]."
 }
+$artifacts = @($actualFiles | ForEach-Object FullName)
 
 $manifestPath = Join-Path $distRoot 'artifacts.txt'
 $artifacts | Set-Content -LiteralPath $manifestPath -Encoding UTF8

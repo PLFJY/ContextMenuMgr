@@ -17,9 +17,9 @@ dotnet build .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj
 
 | 入口 | 职责 |
 | --- | --- |
-| [build.ps1](../build.ps1)、[build-release.bat](../build-release.bat)、[build-beta.bat](../build-beta.bat) | 默认所有 installer RID/mode 加 FD anycpu portable；MaxParallel 默认 3 |
+| [build.ps1](../build.ps1)、[build-release.bat](../build-release.bat)、[build-beta.bat](../build-beta.bat) | 默认 3 RID × Installer/Portable × SC/FD，共 12 个独立目标；MaxParallel 默认 3 |
 | [Build-Target.ps1](../Scripts/Build-Target.ps1) | 单目标/CI，显式 Kind/Configuration/Platform/DistributionMode |
-| [Build.Common.psm1](../Scripts/Build.Common.psm1) | MSBuild 属性求值、restore/publish、隔离输出、native/ISCC、package marker、zip/inventory |
+| [Build.Common.psm1](../Scripts/Build.Common.psm1) | MSBuild 属性求值、restore/publish、隔离输出、native/ISCC、bundle 检查与 Installer inventory |
 | [Frontend csproj](../ContextMenuMgr.Frontend/ContextMenuMgr.Frontend.csproj) | 普通 build 的 Backend/TrayHost 复制和 native helper 构建/验证 |
 | [NuGet.Config](../NuGet.Config) | restore 源配置 |
 
@@ -35,18 +35,19 @@ ISCC 解析函数为 `Resolve-IsccPath`：先仓库内，再 Program Files/PATH�
 
 ```powershell
 .\Scripts\Build-Target.ps1 -Kind installer -Configuration Release -Platform win-x64 -DistributionMode self-contained
-.\Scripts\Build-Target.ps1 -Kind portable -Configuration Release -Platform anycpu -DistributionMode framework-dependent
+.\Scripts\Build-Target.ps1 -Kind portable -Configuration Release -Platform win-x64 -DistributionMode self-contained
+.\Scripts\Build-Target.ps1 -Kind portable -Configuration Release -Platform win-arm64 -DistributionMode framework-dependent
 ```
 
-独立 portable Kind 只接受 FD anycpu；**SC portable zip 是 SC installer 目标额外输出**。后者先复制 publish 到 staging，将 `ContextMenuMgr.package.json` 改为 Portable 再压缩，不直接压带 Installer 标记的目录。Installer/Portable 都须带显式 packageKind，缺失会按 Installer 运行。SC 携带 runtime，FD 依赖目标 Desktop Runtime，不能互换命名或选择。
+`portable` 只接受显式 `win-x86`、`win-x64`、`win-arm64`，拒绝 AnyCPU。它仅发布 Frontend + Core + Contracts 为 SDK 单文件 EXE，并在干净目录验证 PE machine、管理员 manifest、版本、Bundle 内容及 ProbeHost/许可资源后复制到带 RID 与 SC/FD 标签的 Release 文件名。SC 包含目标架构 .NET runtime；FD 依赖该架构的 Desktop Runtime。两者都为 RID-specific，不能用 AnyCPU 文件名或仿真替代。Installer 仍由前端、Backend、TrayHost、ProbeHost 与 Inno Setup 生成；其 SC/FD 文件名、AppId、服务和升级设置不变。Installer 目标不再生成 Portable ZIP。
 
-restore/publish .NET Frontend、Backend、TrayHost；native ProbeHost 用 MSBuild vcxproj，不用 dotnet publish。并行目标传专属 BaseOutputPath/--artifacts-path，helper OutputPath 从该根派生，避免 apphost/runtimeconfig/deps 互抢。`build.ps1` 对 publish-runs 隔离、收集 dist/artifacts.txt；目标失败停止调度并从 generic list `.ToArray()` 快照停止剩余进程。不要把 PowerShell 5.1 的 `@($genericList)` 当安全等价实现。
+Installer restore/publish .NET Frontend、Backend、TrayHost；Portable 只 restore/publish Frontend 项目及其 Core/Contracts 引用；native ProbeHost 由 csproj 在 Portable 的 WPF build 前构建，Installer 的 ProbeHost 仍由 MSBuild vcxproj 构建。目标使用 RID/mode 专属 artifacts、publish、native intermediate 路径，使 restore/publish 的属性保持一致。`build.ps1` 对 publish-runs 隔离、精确收齐所选目标文件并收集 dist/artifacts.txt；默认完整任务集为 12 个独立文件。目标失败停止调度并从 generic list `.ToArray()` 快照停止剩余进程。不要把 PowerShell 5.1 的 `@($genericList)` 当安全等价实现。
 
 Backend 发布通过项目引用携带一份 `ContextMenuMgr.Core.dll`，并在 Service 的 deps 中声明 Core。`Resources/GuidInfosDic.ini` 由 Core 项目提供，部署路径仍相对于应用目录。Frontend 和 TrayHost 的 deps 只声明自身业务项目和 Contracts。Inno 将 Core 作为应用文件复制，并在关键应用文件清单中核对其 SHA-256。 [G1 验证](portable-refactoring-baseline.md#g1-实现与验证)
 
 ### 发布文件筛选
 
-`Publish-Application` 为每个目标先创建干净的共享发布目录，再依次发布 Frontend、Backend、TrayHost 并暂存 ProbeHost；最后校验文件策略、TrayHost 本地化并写入包标识。Installer 和 Portable ZIP 共用该目录。根目录 [Directory.Build.targets](../Directory.Build.targets) 对三个托管入口和 Core 设置资产语言属性，两个发布目标分别筛选项目卫星元数据和发布文件。
+Installer 目标为每个 RID/mode 创建干净发布目录，依次发布 Frontend、Backend、TrayHost 并暂存 ProbeHost；Portable 目标只发布 In-process Frontend 与 Core/Contracts 引用，并把 ProbeHost 作为嵌入资源。两个目标都由根目录 [Directory.Build.targets](../Directory.Build.targets) 在 bundle/复制前筛选项目卫星元数据和发布文件。
 
 - `SatelliteResourceLanguages` 在 NuGet 资产解析时保留中性资源以及 `en`、`en-US`、`zh`、`zh-CN`、`zh-TW`、`zh-Hans`、`zh-Hant`。该属性也传给普通开发 build 的 SDK 资产解析，影响取决于实际资产。共享目标在 publish 的 `ComputeIntermediateSatelliteAssemblies` 之后过滤项目生成的非允许 culture 项。`ComputeResolvedFilesToPublishList` 后还有一次解析资产过滤，覆盖包和其它 resolved items。规则按 `.resources.dll` 项和 culture 元数据识别。
 - `CopyOutputSymbolsToPublishDirectory=false` 不复制托管项目自己的 PDB，`ResolvedFileToPublish` 过滤还排除传递资产中的独立 PDB 和非允许项目 satellite。`IncludeSymbolsInSingleFile=false` 禁止 SDK 将独立符号文件纳入 bundle。筛选先于 publish deps、bundle 和复制，普通 build 仍生成符号。现有依赖 `CommunityToolkit.Mvvm.dll`、`WinRT.Runtime.dll` 自带内嵌 Portable PDB，筛选保持 DLL 原字节。 [G0 实测](portable-refactoring-baseline.md#g-1-发布资产与分发基线)
@@ -60,7 +61,9 @@ Backend 发布通过项目引用携带一份 `ContextMenuMgr.Core.dll`，并在 
 | win-x86 | x86 |
 | win-x64 | x64、x86 |
 | win-arm64 | arm64、x64、x86 |
-| FD anycpu portable | 非 Debug：x86/x64/arm64；Debug：默认 x86/x64 |
+| Portable win-x86 | x86 |
+| Portable win-x64 | x86、x64 |
+| Portable win-arm64 | x86、x64、arm64 |
 
 普通 Debug 默认 NativeProbeHostPlatforms=Win32,x64；Release/Beta 默认加 ARM64。Debug 需要三架构时可配置项目属性 NativeProbeHostPlatforms 为 Win32,x64,ARM64，并安装对应 toolchain。下列命令只强制重建当前配置的架构集合：
 
@@ -76,7 +79,7 @@ runtime 只复制 `ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`，无 managed 
 
 ## G3 单文件 Portable 验证
 
-单文件验证使用独立的显式属性，不改变旧 `Build-Target.ps1` 目标或 Release 资产名：`BackendHostingMode=InProcess` 与 `PortableSingleFile=true`。`PortableSingleFile` 仅接受 `true/false`，开启时必须为 InProcess；单文件 publish 必须明确传 Windows RID（x86/x64/arm64），SDK 根据当前主机推断的 RID 不算显式输入。应用专属发布属性只在 Frontend 项目生效；Core/Contracts 仍作为正常程序集参与官方 SDK bundler。隔离路径将 Frontend 按 Configuration/RID/SelfContained 划分，普通 InProcess 和 Service 输出保持各自布局。
+G3 引入官方 SDK 单文件属性 `BackendHostingMode=InProcess` 与 `PortableSingleFile=true`；G5 已将其接入独立的 `Build-Target.ps1` Portable 目标和十二目标矩阵。`PortableSingleFile` 仅接受 `true/false`，开启时必须为 InProcess；单文件 publish 必须明确传 Windows RID（x86/x64/arm64），SDK 根据当前主机推断的 RID 不算显式输入。应用专属发布属性只在 Frontend 项目生效；Core/Contracts 仍作为正常程序集参与官方 SDK bundler。隔离路径将 Frontend 按 Configuration/RID/SelfContained 划分，普通 InProcess 和 Service 输出保持各自布局。
 
 ```powershell
 $frontend = '.\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj'
@@ -101,11 +104,37 @@ G3 实际实现将 XML 字典、Core GUID INI、图标、GPL-3.0-only 项目许�
 
 G3 首次受限环境的 SDK 10.0.303 实际 bundle 清单、资源 hash、发布日志、TRX 和 PE 输入验证保存在忽略目录 `artifacts/g3-verification/`。x86/x64/arm64 的 SC/FD 六组合均已由当前源 clean publish 成功；为适配本机只安装的 10.0.15 apphost pack，验证命令显式使用 `AppHostPackVersion=10.0.15`、`EnableAppHostPackDownload=false`、`UseAppHostFromAssetsFile=false` 和该 pack 的 `AppHostSourcePath`，每种组合使用独立 `ArtifactsPath`。NuGet.org 不可达时，缓存回退到 ILLink.Tasks 10.0.15。每个发布目录均恰含一个 EXE；所有 PE machine、管理员 manifest、bundle v6 内容及 ProbeHost 架构/哈希均已检查。Beta x64 FD 也 clean publish 成功。解除工具沙箱后，正常还原并调用 native target 的六个 Release 组合也均通过 bundle 检查，七个旧分发目标重编译后的文件路径仍与 G2 相同。精确大小、哈希、测试与 Windows 启动验收见[Portable 基线 G3](portable-refactoring-baseline.md#G3-单文件-portable)。
 
-G4 的 In-process 验证 EXE 为 `ContextMenuManagerPlus.Portable.exe`，与旧服务终止前端时使用的进程名区分。公开 Installer/ZIP 的 target 与资产名沿用原矩阵。
+G4 的 In-process 验证 EXE 为 `ContextMenuManagerPlus.Portable.exe`。这是默认输出名，不是运行时身份；Portable 可以任意重命名。服务端停止前端时用预期部署 image path 与 SessionId 核验，不会只凭同名终止其它目录的 EXE。旧 Service 二进制不能回溯修复；若它按旧名称终止了重命名 Portable，用户可在该 Service 停止后重新启动 Portable。
 
 G4 在服务暂停范围修订前重跑六个 G3 单文件 SC/FD × x86/x64/arm64 发布组合和七个既有 `Build-Target.ps1` Release 目标。单文件复核重新验证了单 EXE、PE machine 与 RID、`requireAdministrator` 和 `uiAccess=false` manifest；旧矩阵生成六个 Installer Setup、三个 SC Portable ZIP 和一个 AnyCPU FD Portable ZIP。证据及大小清单位于忽略目录 `artifacts/g4-verification/`，基线报告记录了完整命令、产物路径和限制。arm64 FD 旧目标首次在较深验证目录编译 native ProbeHost 时遇到 MSVC `PathTooLongException`；将输出根缩短后重试成功。不要通过手动 `ArtifactsPath`/`ArtifactsPivots` 覆盖掩盖正常目标行为，也不要把文件布局验证描述为 WPF/ProbeHost/UAC 端到端通过。
 
-服务暂停范围修订后，再执行六个 In-process 单文件组合。重建输出仍各只有一个 Portable EXE，PE machine/RID、管理员 manifest 与 G3 bundle 内容规则一致；六个组合的字节数及 SC/FD 映射见[Portable 基线 G4](portable-refactoring-baseline.md#g4-服务暂停与遗留-data)。readiness 修正后按正常 publish 命令生成 x64 SC EXE；维护者在该 EXE 上启动 Portable 并确认普通菜单开关和编辑命令控件均可用。其后当前源码又 clean publish x64 SC（73,023,896 字节，SHA-256 `1773648634FD8102DA5AF80075C48D620E339B433E4D00C680385276B43653AC`，72 条现有 analyzer/compiler warning、0 error），日志位于忽略目录 `artifacts/g4-verification/tests/g4-final-current-source-x64-sc-publish.log`；维护者随后启动此最新 EXE 并报告 SpecialMenu 与 Win11 普通管理控件正常，没有提交菜单注册表更改。完整 SCM 启停、真实菜单写入/读回和其余 Windows 集成场景仍按基线中单独列出的结果核对。启动后的 readiness 与当前源码验收目录均已生成 app-local Data；当前源码验证进程尚在运行，这些目录不再是 clean 发布输入。
+服务暂停范围修订后，再执行六个 In-process 单文件组合。该段为 G4 历史证据；当前发布/验证状态见下方 G5 记录。维护者曾启动最新 G4 x64 SC EXE 并报告 SpecialMenu 与 Win11 普通管理控件正常，没有提交菜单注册表更改。完整 SCM 启停、真实菜单写入/读回和其余 Windows 集成场景仍按[Portable 基线 G4](portable-refactoring-baseline.md#g4-服务暂停与遗留-data)分别核对。验证目录中的 app-local Data 不是 clean 发布输入。
+
+## G5 发布矩阵
+
+公开分发只包含 6 个 Inno Setup Installer 和 6 个 RID-specific 单文件 Portable EXE。Portable 文件名为 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-portable.exe`；Installer 保留 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-Setup.exe`。架构标签为 x86/x64/arm64，模式为 self-contained/framework-dependent。build.ps1 和 manual-release workflow 都按精确名称集合核验，不收集旧 ZIP、Data、报告或其它临时文件。发布资产由 [Verify-PortableSingleFileArtifact.ps1](../Scripts/Verify-PortableSingleFileArtifact.ps1) 使用仓库 pin 的 ILSpy CLI 检查 bundle；发布名只用于复制，不改 EXE 字节。
+
+```powershell
+.\build.ps1 -Configuration Release -MaxParallel 3
+.\build.ps1 -Configuration Beta -MaxParallel 3
+```
+
+本机使用 .NET SDK 10.0.303、Visual Studio/MSBuild 18 和 Inno Setup 6.7.3。完整 Release 构建使用：
+
+```powershell
+$env:INNO_SETUP_COMPILER = '<path to ISCC.exe>'
+.\build.ps1 -Configuration Release -MaxParallel 3
+```
+
+12 个独立目标全部成功；Release 是 clean 输出，最大并发为 3。六个 Installer 均通过 Inno 编译和现有运行时清单校验；六个 Portable 均通过单 EXE、PE/RID、版本、管理员 manifest、ILSpy Bundle、Core/Contracts、静态资源、许可、ProbeHost 架构、无 Service/TrayHost、无产品 PDB/不支持 satellite 检查。最终十二个文件的 bytes/SHA-256 清单为忽略证据 `artifacts/g5-verification/release-artifact-inventory.json`，六个 Portable bundle 清单为 `artifacts/g5-verification/portable-bundle-inventory.jsonl`。完整构建日志在 `build/logs/`，不纳入提交。第一次执行因本机提取的 Inno 验证目录缺少 Chinese language files 而中止；补齐上游语言文件后 clean 重跑 12/12 通过，仓库安装配置没有因此改变。
+
+代表性 Beta x64 SC 目标成功生成 `ContextMenuMgrPlus-1.8.1-Beta+9d16321-x64-self-contained-Setup.exe` 和 `ContextMenuMgrPlus-1.8.1-Beta+9d16321-x64-self-contained-portable.exe`，验证版本标签直接来自当前 Beta 元数据与提交。重复 x64 FD Portable 构建的文件长度均为 36,507,111 字节且 bundle 检查通过，但两次 SHA-256 不同（`e28673e30e18d3cbf5203842565431ff95a045df3bdc795841b0dc73d9baefc4`、`27daf45c0ca366b9925ffc0704b393fb537e5b5d235af562615bc9ff7d4bf664`）；因此记录了产物尺寸/布局一致与二进制非确定性，原因尚未确定。普通无路径覆盖 `dotnet publish .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj -c Debug -r win-x64 --self-contained false -o <output>` 成功，0 warning、0 error，并产出 Service、TrayHost、Core/Contracts 与各自 runtime 文件。完整 Release 矩阵出现 432 条现有编译/analyzer warning（CsWinRT1032、MVVMTK0045、CS0219、CS0414），0 error。
+
+完整 Service 测试为 571 通过、4 跳过、0 失败；InProcess 为 532 通过、4 跳过、90 失败。与 G4 保存的 TRX 按失败 test identity 比对后，仍是同一组 90 个已知 InProcess 失败，没有新增或消失；TRX 与差异清单在 `artifacts/g5-verification/tests/`。包管理器脚本 fixture、Stable/Beta winget manifest 的本机 `winget validate` 和 GitCode 同步 fixture 均通过；未触发 Release workflow 或任何远端写入。
+
+隔离 Scoop root 的实际安装/升级验证使用真实 Scoop CLI、本机新 x64 SC EXE 和 G4 目录中重建的旧 ZIP：旧包安装、ZIP→EXE 升级、后续 EXE→EXE 升级、SHA 校验、`current`/`Data` junction、快捷方式目标及合成设置/状态/备份持久化均已验证。该旧 ZIP 不是已发布二进制；固定已发布 v1.8.1 ZIP 下载在本机 `curl.exe` 因 Schannel TLS 握手失败（exit 35）被阻断，故官方 ZIP→EXE 真实升级仍列入 G6。当前 x64 SC 任意文件名启动成功，主窗口可响应，应用旁 `Data` 和 x86/x64 ProbeHost 已提取；没有执行菜单写入。没有执行真实 Installer 安装/升级、SC 无 .NET Runtime 启动或 elevated native extraction ACL 检查。
+
+G6 仍须完成真实发布 ZIP 的 Scoop 升级、SC 提权提取目录 ACL 安全验收、SC 无预装 Desktop Runtime 启动、实际菜单 mutation/read-back/restore、跨账户 UAC、HKCR Classes 物理优先级、Explorer restart、额外第三方 COM、真实 Installer 安装/升级与无旧 Service 的 fresh startup。不得把本地重建 ZIP 的 Scoop 流程、bundle 检查或构建结果当作这些验收的替代。
 
 ## GitHub Release
 
@@ -113,8 +142,8 @@ G4 在服务暂停范围修订前重跑六个 G3 单文件 SC/FD × x86/x64/arm6
 
 1. resolve-metadata 先 checkout main（完整历史），空 SHA 固定该次 main HEAD；指定 SHA 必须唯一解析且为 main 祖先，再 checkout source_sha。之后脚本、版本、release notes 与全部 build job 都取所选提交，不随 main 继续前进。
 2. Resolve-Version、仅 Beta 的版本门禁、早期目的检查：分页列出 releases（含 draft），同 tag 已存在 Release 一律失败；已有 Git tag 必须解析到 source_sha，不移动 tag。
-3. 七目标矩阵：三 RID × 两 mode installer，另 FD anycpu portable；三个 SC installer 各额外 zip，因此正常共十个 exe/zip。每目标上传 workflow artifact。
-4. create-release 按 tag concurrency 串行且不 cancel-in-progress，再查目的；下载各 artifact/正文、flatten exe/zip、New-ChecksumTable 计算 SHA256 附正文。
+3. 十二目标矩阵：每 RID 有 Installer SC/FD 与 Portable SC/FD；每个 job 只上传其精确预期 EXE。最终 staging 对版本、架构、SC/FD、Installer/Portable 文件名逐项核验，严格接受 12 文件。
+4. create-release 按 tag concurrency 串行且不 cancel-in-progress，再查目的；下载各 artifact/正文、精确 flatten 十二 EXE、New-ChecksumTable 计算 SHA256 附正文。
 5. softprops/action-gh-release 创建 **draft**，target_commitish=source_sha，overwrite_files=false、fail_on_unmatched_files=true。以 Release ID 回读 draft/tag/target、资产数量/精确名称、API digest 和正文 hash 表。
 6. 维护者检查并手动 publish；此时才有包管理器 release.published 下游。draft 阶段 Git tag 未必已创建；当前 YAML 没有发布后 tag 回读 job，最终 tag commit 仍需维护者核验。
 

@@ -16,6 +16,8 @@
 | Contracts | [PipeEnvelope](../ContextMenuMgr.Contracts/PipeEnvelope.cs)、[ContextMenuEntry](../ContextMenuMgr.Contracts/ContextMenuEntry.cs) | DTO、IPC、路径、轻量控制客户端及共享日志基础设施；不承载注册表/WTS/UI 业务 |
 | Tests | [项目](../ContextMenuMgr.Tests/ContextMenuMgr.Tests.csproj) | xUnit、真实临时注册表/状态文件与隔离子进程测试；不等于部署验收 |
 
+当前只有两种公开分发：Installer 是多文件 Frontend + LocalSystem Service + TrayHost；Portable 是要求管理员权限的单文件 In-process Frontend/Core，不包含 Service、TrayHost 或持续监控。`ContextMenuManagerPlus.exe` 是 assembly/默认输出名，不作为 Portable 的运行时身份；用户可任意重命名。
+
 ## 组合与数据流
 
 ```mermaid

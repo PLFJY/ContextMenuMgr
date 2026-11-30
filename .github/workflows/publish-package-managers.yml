@@ -142,7 +142,8 @@ jobs:
           pwsh Scripts\PackageManagers\Test-ScoopManifest.ps1 `
             -ManifestPath (Join-Path (Join-Path $env:PACKAGE_OUTPUT_DIR 'scoop') '${{ steps.release.outputs.scoop_app }}.json') `
             -ExpectedAppName '${{ steps.release.outputs.scoop_app }}' `
-            -ExpectedVersion '${{ steps.release.outputs.package_version }}'
+            -ExpectedVersion '${{ steps.release.outputs.package_version }}' `
+            -ExpectedAssetVersion '${{ steps.release.outputs.asset_version }}'
 
       - name: Generate winget manifests
         shell: pwsh

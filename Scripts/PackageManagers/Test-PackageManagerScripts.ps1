@@ -100,18 +100,18 @@ function New-SampleAssets {
                 sha256 = $hashC
             }
             scoopPortableX64 = [ordered] @{
-                name = "ContextMenuMgrPlus-$AssetVersion-x64-self-contained-portable.zip"
-                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-x64-self-contained-portable.zip"
+                name = "ContextMenuMgrPlus-$AssetVersion-x64-self-contained-portable.exe"
+                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-x64-self-contained-portable.exe"
                 sha256 = $hashD
             }
             scoopPortableX86 = [ordered] @{
-                name = "ContextMenuMgrPlus-$AssetVersion-x86-self-contained-portable.zip"
-                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-x86-self-contained-portable.zip"
+                name = "ContextMenuMgrPlus-$AssetVersion-x86-self-contained-portable.exe"
+                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-x86-self-contained-portable.exe"
                 sha256 = $hashE
             }
             scoopPortableArm64 = [ordered] @{
-                name = "ContextMenuMgrPlus-$AssetVersion-arm64-self-contained-portable.zip"
-                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-arm64-self-contained-portable.zip"
+                name = "ContextMenuMgrPlus-$AssetVersion-arm64-self-contained-portable.exe"
+                url = "https://github.com/PLFJY/ContextMenuMgr/releases/download/$Tag/ContextMenuMgrPlus-$AssetVersion-arm64-self-contained-portable.exe"
                 sha256 = $hashF
             }
         }
@@ -185,7 +185,8 @@ function Invoke-GenerationCase {
     & (Join-Path $scriptDir 'Test-ScoopManifest.ps1') `
         -ManifestPath $scoopPath `
         -ExpectedAppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
-        -ExpectedVersion $ExpectedPackageVersion
+        -ExpectedVersion $ExpectedPackageVersion `
+        -ExpectedAssetVersion $assetVersion
 
     $scoop = Get-Content -LiteralPath $scoopPath -Raw | ConvertFrom-Json
     Assert-Equal -Actual $scoop.license -Expected 'GPL-3.0-only' -Message "$Name Scoop license mismatch."
@@ -195,9 +196,9 @@ function Invoke-GenerationCase {
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace([string] $scoop.architecture.'64bit'.url)) -Message "$Name Scoop 64bit URL is missing."
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace([string] $scoop.architecture.'32bit'.url)) -Message "$Name Scoop 32bit URL is missing."
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace([string] $scoop.architecture.arm64.url)) -Message "$Name Scoop arm64 URL is missing."
-    Assert-True -Condition ([string] $scoop.architecture.'64bit'.url -match 'x64-self-contained-portable\.zip') -Message "$Name Scoop 64bit URL must point to x64 self-contained portable zip."
-    Assert-True -Condition ([string] $scoop.architecture.'32bit'.url -match 'x86-self-contained-portable\.zip') -Message "$Name Scoop 32bit URL must point to x86 self-contained portable zip."
-    Assert-True -Condition ([string] $scoop.architecture.arm64.url -match 'arm64-self-contained-portable\.zip') -Message "$Name Scoop arm64 URL must point to arm64 self-contained portable zip."
+    Assert-True -Condition ([string] $scoop.architecture.'64bit'.url -match 'x64-self-contained-portable\.exe#/ContextMenuManagerPlus\.Portable\.exe$') -Message "$Name Scoop 64bit URL must map the x64 Portable EXE to the stable local filename."
+    Assert-True -Condition ([string] $scoop.architecture.'32bit'.url -match 'x86-self-contained-portable\.exe#/ContextMenuManagerPlus\.Portable\.exe$') -Message "$Name Scoop 32bit URL must map the x86 Portable EXE to the stable local filename."
+    Assert-True -Condition ([string] $scoop.architecture.arm64.url -match 'arm64-self-contained-portable\.exe#/ContextMenuManagerPlus\.Portable\.exe$') -Message "$Name Scoop arm64 URL must map the ARM64 Portable EXE to the stable local filename."
     Assert-True -Condition (($scoop.notes -join "`n") -notmatch '\.NET 10 Desktop Runtime') -Message "$Name Scoop notes must not mention .NET runtime requirement."
 
     # Beta channel now always originates from a GitHub Pre-release, so the notes
@@ -294,6 +295,67 @@ try {
         -ExpectedWingetId 'PLFJY.ContextMenuMgrPlus.Beta' `
         -ExpectedScoopFile 'contextmenumgrplus-beta.json' `
         -ExpectedChannel 'beta'
+
+    # Verify exact selected filenames and that hashes come from bytes actually
+    # downloaded, with no suffix-based SC/FD ambiguity.
+    $downloadFixture = Join-Path $root 'release-download-fixture'
+    $downloadedAssets = Join-Path $root 'release-assets-downloaded'
+    New-Item -ItemType Directory -Force -Path $downloadFixture | Out-Null
+    $hashAssetVersion = '1.8.2-Beta+abcdef0'
+    $mockAssetNames = @(
+        "ContextMenuMgrPlus-$hashAssetVersion-x64-self-contained-Setup.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-x86-self-contained-Setup.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-arm64-self-contained-Setup.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-x64-self-contained-portable.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-x86-self-contained-portable.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-arm64-self-contained-portable.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-x64-framework-dependent-portable.exe",
+        "ContextMenuMgrPlus-$hashAssetVersion-framework-dependent-portable.zip"
+    )
+    $mockAssetNames | ForEach-Object {
+        [IO.File]::WriteAllText((Join-Path $downloadFixture $_), "synthetic actual downloaded bytes: $_")
+    }
+    $global:PackageManagerTestGhAssets = $mockAssetNames
+    $global:PackageManagerTestGhDownloadRoot = $downloadFixture
+    function global:gh {
+        if ($args -contains 'view') {
+            @{ assets = @($global:PackageManagerTestGhAssets | ForEach-Object { @{ name = $_ } }) } | ConvertTo-Json -Depth 4 -Compress
+            $global:LASTEXITCODE = 0
+            return
+        }
+        if ($args -contains 'download') {
+            $patternIndex = [Array]::IndexOf([object[]] $args, '--pattern')
+            $directoryIndex = [Array]::IndexOf([object[]] $args, '--dir')
+            $assetName = [string] $args[$patternIndex + 1]
+            $directory = [string] $args[$directoryIndex + 1]
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+            Copy-Item -LiteralPath (Join-Path $global:PackageManagerTestGhDownloadRoot $assetName) -Destination (Join-Path $directory $assetName) -Force
+            $global:LASTEXITCODE = 0
+            return
+        }
+        $global:LASTEXITCODE = 2
+        throw "Unexpected gh fixture invocation: $($args -join ' ')"
+    }
+    $previousGhToken = $env:GH_TOKEN
+    $env:GH_TOKEN = 'fixture-token'
+    $hashManifestPath = Join-Path $root 'release-assets-with-real-fixture-hashes.json'
+    $assetHashScript = Join-Path $scriptDir 'Get-ReleaseAssetHashes.ps1'
+    try {
+        & $assetHashScript -OwnerRepo 'PLFJY/ContextMenuMgr' -TagName 'v1.8.2-Beta+abcdef0' -AssetVersion $hashAssetVersion -OutputPath $hashManifestPath -DownloadDirectory $downloadedAssets
+    }
+    finally {
+        $env:GH_TOKEN = $previousGhToken
+        Remove-Item Function:\global:gh -ErrorAction SilentlyContinue
+        Remove-Variable PackageManagerTestGhAssets,PackageManagerTestGhDownloadRoot -Scope Global -ErrorAction SilentlyContinue
+    }
+    $hashManifest = Get-Content -LiteralPath $hashManifestPath -Raw | ConvertFrom-Json
+    Assert-Equal -Actual $hashManifest.assets.scoopPortableX64.name -Expected "ContextMenuMgrPlus-$hashAssetVersion-x64-self-contained-portable.exe" -Message 'Scoop x64 must select the exact SC Portable EXE.'
+    Assert-Equal -Actual $hashManifest.assets.scoopPortableX86.name -Expected "ContextMenuMgrPlus-$hashAssetVersion-x86-self-contained-portable.exe" -Message 'Scoop x86 must select the exact SC Portable EXE.'
+    Assert-Equal -Actual $hashManifest.assets.scoopPortableArm64.name -Expected "ContextMenuMgrPlus-$hashAssetVersion-arm64-self-contained-portable.exe" -Message 'Scoop ARM64 must select the exact SC Portable EXE.'
+    foreach ($asset in $hashManifest.assets.PSObject.Properties.Value) {
+        $downloadedPath = Join-Path $downloadedAssets ([string] $asset.name)
+        Assert-Equal -Actual $asset.sha256 -Expected (Get-FileHash -LiteralPath $downloadedPath -Algorithm SHA256).Hash.ToLowerInvariant() -Message "Hash for $($asset.name) must come from downloaded bytes."
+    }
 
     # A newer-base Beta prerelease (e.g. after a 1.7.4 stable release) must
     # still resolve to the Beta channel with a publish-stamped version.

@@ -71,7 +71,10 @@
 <details open>
 <summary><strong>从 GitHub 下载 .exe 文件</strong></summary>
 
-前往 [GitHub Releases](https://github.com/PLFJY/ContextMenuMgr/releases)，向下滚动并展开 **Assets**，然后选择与你的系统架构和安装范围匹配的安装文件。对大多数设备来说，通常选择 _x64-self-contained_。
+前往 [GitHub Releases](https://github.com/PLFJY/ContextMenuMgr/releases)，向下滚动并展开 **Assets**，再选择与你的系统架构和部署方式匹配的文件：
+
+- **Installer Setup**：传统多文件安装，使用 Windows Service 和 TrayHost，提供后台监控、保护及通知功能。对大多数设备通常选择 _x64-self-contained-Setup.exe_。
+- **Portable**：每个架构和运行时模式对应一个 EXE，可直接运行，也可任意重命名。启动时会请求管理员权限，持久数据保存在 EXE 旁的 `Data` 目录；它不安装或运行 Service，也不提供后台监控与保护。Scoop Stable/Beta 继续保留各自的 `Data`。
 
 </details>
 

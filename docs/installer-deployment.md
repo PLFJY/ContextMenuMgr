@@ -4,6 +4,8 @@
 
 构建向 ISCC 传 Version、AppId、publish/output directory、MyDistributionMode、MyArchitecture 与 MyUseDotNetDependencyInstaller。仅 self-contained/framework-dependent，架构、模式与 .NET dependency installer 不匹配时编译失败；FD 依赖安装器开，SC 关。`packageKind` 决定数据根，deployment mode 决定 runtime 归属，不能混用。
 
+公共 Release 的 Installer 仍为 x86/x64/arm64 × SC/FD 六个 Setup EXE，保持已有 AppId、安装目录、Service/TrayHost payload、runtime inventory 与升级逻辑。G5 已移除 Installer SC 构建时顺带生成 Portable ZIP 的副作用；Portable 是独立 RID-specific 单文件 EXE 构建目标，不通过 Inno Setup 部署。当前 12 项 Release 资产和名称见[构建发布](build-and-release.md#G5-发布矩阵)。
+
 ## 部署标识与安全升级
 
 这是一项安装器健壮性改进，不是修复已证实的 framework-dependent publish 缺陷。`packageKind=Installer/Portable` 仍只决定运行时数据位置；部署模式不写入该 JSON，不修改 dotnet publish 参数或资产命名。
