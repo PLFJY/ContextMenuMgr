@@ -27,7 +27,16 @@ public sealed class TrayHostProcessService
     /// Executes is Running.
     /// </summary>
     public bool IsRunning()
-        => Process.GetProcessesByName("ContextMenuManagerPlus.TrayHost").Any();
+    {
+        foreach (var process in Process.GetProcessesByName("ContextMenuManagerPlus.TrayHost"))
+        {
+            using (process)
+            {
+                if (IsCurrentDeploymentTrayHost(process)) return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>
     /// Ensures running.
@@ -93,10 +102,25 @@ public sealed class TrayHostProcessService
             await SendCommandAsync(new TrayHostControlRequest { Command = TrayHostControlCommand.Exit }, cancellationToken,
                 verifyCurrentRuntime: true);
             foreach (var process in processes)
-                if (!process.HasExited && process.SessionId == Process.GetCurrentProcess().SessionId)
+                if (IsCurrentDeploymentTrayHost(process)
+                    && process.SessionId == Process.GetCurrentProcess().SessionId)
                     await process.WaitForExitAsync(cancellationToken);
         }
         finally { foreach (var process in processes) process.Dispose(); }
+    }
+
+    private bool IsCurrentDeploymentTrayHost(Process process)
+    {
+        try
+        {
+            return !process.HasExited
+                && string.Equals(process.MainModule?.FileName, _trayHostExecutablePath, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+            or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

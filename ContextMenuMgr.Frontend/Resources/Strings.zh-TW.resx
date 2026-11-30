@@ -1520,6 +1520,9 @@
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>目前已啟用「停用右鍵選單項目新增」，普通右鍵選單登錄檔位置已被鎖定。請先在設定中關閉此選項後，再進行新增、編輯、停用或刪除操作。</value>
   </data>
+  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
+    <value>此登錄檔位置受到登錄檔 ACL 或 Installer 保護原則保護。Portable 不會變更登錄檔權限。請使用 Installer 檢查保護設定，或選擇其他選單項目。</value>
+  </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>開啟設定</value>
   </data>

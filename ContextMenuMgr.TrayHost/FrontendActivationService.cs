@@ -116,16 +116,20 @@ internal sealed class FrontendActivationService
     {
         using var currentProcess = Process.GetCurrentProcess();
         var currentSessionId = currentProcess.SessionId;
+        var expectedFrontendPath = Path.Combine(AppContext.BaseDirectory, "ContextMenuManagerPlus.exe");
         foreach (var process in Process.GetProcessesByName("ContextMenuManagerPlus"))
         {
             try
             {
-                if (process.SessionId == currentSessionId)
+                if (!process.HasExited
+                    && process.SessionId == currentSessionId
+                    && string.Equals(process.MainModule?.FileName, expectedFrontendPath, StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
             }
-            catch
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
             }
             finally

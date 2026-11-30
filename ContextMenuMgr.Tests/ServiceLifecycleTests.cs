@@ -13,6 +13,26 @@ namespace ContextMenuMgr.Tests;
 public sealed class ServiceLifecycleTests
 {
     [Fact]
+    public void FrontendDeploymentProcessMatchRequiresExpectedImageAndSession()
+    {
+        Assert.True(FrontendAutostartLauncher.IsDeploymentProcess(
+            1, @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe",
+            @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe", 1, hasExited: false));
+        Assert.False(FrontendAutostartLauncher.IsDeploymentProcess(
+            1, @"C:\Temp\ContextMenuManagerPlus.exe",
+            @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe", 1, hasExited: false));
+        Assert.False(FrontendAutostartLauncher.IsDeploymentProcess(
+            2, @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe",
+            @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe", 1, hasExited: false));
+        Assert.False(FrontendAutostartLauncher.IsDeploymentProcess(
+            1, null,
+            @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe", 1, hasExited: false));
+        Assert.False(FrontendAutostartLauncher.IsDeploymentProcess(
+            1, @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe",
+            @"C:\Program Files\Context Menu Manager Plus\ContextMenuManagerPlus.exe", 1, hasExited: true));
+    }
+
+    [Fact]
     public void SuccessfulStartupConfigurationCommitsPolicyAfterVerification()
     {
         var policyCommits = 0;

@@ -1520,6 +1520,9 @@
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>当前已开启“禁用右键菜单添加选项”，普通右键菜单注册表位置已被锁定。请先在设置中关闭该选项后，再进行添加、编辑、禁用或删除操作。</value>
   </data>
+  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
+    <value>此注册表位置受注册表 ACL 或 Installer 保护策略保护。Portable 不会更改注册表权限。请使用 Installer 检查保护设置，或选择其他菜单项。</value>
+  </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>打开设置</value>
   </data>

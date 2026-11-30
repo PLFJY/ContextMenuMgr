@@ -1520,6 +1520,9 @@ Continue anyway? (Not recommended)</value>
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>“Disable context menu item additions” is currently enabled, so normal context-menu registry locations are locked. Please turn this option off in Settings before adding, editing, disabling, or deleting menu items.</value>
   </data>
+  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
+    <value>This registry location is protected by a registry ACL or an Installer protection policy. Portable does not change registry permissions. Use the Installer to review its protection settings, or choose a different menu item.</value>
+  </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>Open Settings</value>
   </data>

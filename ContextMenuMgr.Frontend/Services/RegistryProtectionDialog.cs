@@ -17,6 +17,14 @@ public static class RegistryProtectionDialog
 
     public static async Task ShowAsync(LocalizationService localization)
     {
+        if (RuntimeHosting.IsInProcess)
+        {
+            await FrontendMessageBox.ShowInfoAsync(
+                localization.Translate("PortableRegistryProtectionBlocksEditMessage"),
+                localization.Translate("RegistryProtectionBlocksEditTitle"));
+            return;
+        }
+
         await FrontendMessageBox.ShowInfoAsync(
             localization.Translate("RegistryProtectionBlocksEditMessage"),
             localization.Translate("RegistryProtectionBlocksEditTitle"),
@@ -29,7 +37,8 @@ public static class RegistryProtectionDialog
         FrontendSettingsService settingsService,
         ContextMenuEntry item)
     {
-        return settingsService.Current.LockNewContextMenuItems
+        return !RuntimeHosting.IsInProcess
+               && settingsService.Current.LockNewContextMenuItems
                && IsNormalClassicContextMenuRegistryItem(item);
     }
 
@@ -37,7 +46,8 @@ public static class RegistryProtectionDialog
         FrontendSettingsService settingsService,
         string? path)
     {
-        return settingsService.Current.LockNewContextMenuItems
+        return !RuntimeHosting.IsInProcess
+               && settingsService.Current.LockNewContextMenuItems
                && IsProtectedNormalContextMenuRootPath(path);
     }
 

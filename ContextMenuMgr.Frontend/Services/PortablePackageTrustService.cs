@@ -219,6 +219,13 @@ public sealed class PortablePackageTrustService
 
     private static bool IsRuntimeCandidate(string fullPath)
     {
+        if (RuntimePaths.PackageKind == RuntimePackageKind.Portable
+            && !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+            && string.Equals(Path.GetFullPath(fullPath), Path.GetFullPath(Environment.ProcessPath), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         var fileName = Path.GetFileName(fullPath);
         if (PriorityFileNames.Contains(fileName, StringComparer.OrdinalIgnoreCase))
         {

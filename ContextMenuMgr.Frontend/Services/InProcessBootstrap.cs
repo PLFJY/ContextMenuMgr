@@ -66,9 +66,6 @@ internal static class InProcessBootstrap
                 if (string.IsNullOrWhiteSpace(machineGuid))
                     throw new InvalidOperationException("The Windows machine identity could not be verified. Portable will not inspect or migrate persistent state.");
                 var hostFingerprint = RuntimeIdentityFingerprint.Compute(machineGuid, _user.Context.Sid);
-                using var currentProcess = System.Diagnostics.Process.GetCurrentProcess();
-                if (currentProcess.ProcessName.Equals("ContextMenuManagerPlus", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Use the Portable executable name ContextMenuManagerPlus.Portable.exe. Old services can terminate processes named ContextMenuManagerPlus.exe.");
                 if (!PortableServiceTransition.Prepare(confirmServiceStop, retryServiceStop))
                 {
                     _user.Dispose();
@@ -81,6 +78,12 @@ internal static class InProcessBootstrap
                     throw new InvalidOperationException(dataInspection.HasStartupTransaction
                         ? "Portable found an unfinished legacy startup transaction in Data. Recover it before opening writable Data."
                         : $"Portable could not verify its Data files. {string.Join(" ", dataInspection.Issues)}");
+
+                // Existing Data may still have a writer from a legacy runtime,
+                // even when it contains no pending approvals to convert.
+                if (Directory.Exists(_verifiedDataRootPath)
+                    && Directory.EnumerateFileSystemEntries(_verifiedDataRootPath).Any())
+                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
 
                 if (PortableApprovalMigration.IsRequired(dataInspection))
                 {

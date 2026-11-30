@@ -145,11 +145,12 @@ internal sealed class FrontendAutostartLauncher
     public void KillFrontendProcessesForActiveSession(int? sessionId)
     {
         var targetSessionId = sessionId ?? GetBestInteractiveSessionId();
+        if (targetSessionId < 0) return;
         foreach (var process in Process.GetProcessesByName("ContextMenuManagerPlus"))
         {
             try
             {
-                if (targetSessionId < 0 || process.SessionId == targetSessionId)
+                if (IsDeploymentProcess(process, _frontendExePath, targetSessionId))
                 {
                     process.Kill(entireProcessTree: true);
                 }
@@ -314,13 +315,13 @@ internal sealed class FrontendAutostartLauncher
         }
     }
 
-    private static bool IsTrayHostRunning(int sessionId)
+    private bool IsTrayHostRunning(int sessionId)
     {
         foreach (var process in Process.GetProcessesByName("ContextMenuManagerPlus.TrayHost"))
         {
             try
             {
-                if (process.SessionId == sessionId)
+                if (IsDeploymentProcess(process, _trayHostExePath, sessionId))
                 {
                     return true;
                 }
@@ -337,13 +338,13 @@ internal sealed class FrontendAutostartLauncher
         return false;
     }
 
-    private static bool IsFrontendRunning(int sessionId)
+    private bool IsFrontendRunning(int sessionId)
     {
         foreach (var process in Process.GetProcessesByName("ContextMenuManagerPlus"))
         {
             try
             {
-                if (process.SessionId == sessionId)
+                if (IsDeploymentProcess(process, _frontendExePath, sessionId))
                 {
                     return true;
                 }
@@ -358,6 +359,37 @@ internal sealed class FrontendAutostartLauncher
         }
 
         return false;
+    }
+
+    internal static bool IsDeploymentProcess(Process process, string expectedImagePath, int expectedSessionId)
+    {
+        if (expectedSessionId < 0) return false;
+        try
+        {
+            return IsDeploymentProcess(process.SessionId, process.MainModule?.FileName, expectedImagePath,
+                expectedSessionId, process.HasExited);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+            or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsDeploymentProcess(int actualSessionId, string? actualImagePath,
+        string expectedImagePath, int expectedSessionId, bool hasExited)
+    {
+        if (hasExited || expectedSessionId < 0 || actualSessionId != expectedSessionId
+            || string.IsNullOrWhiteSpace(actualImagePath)) return false;
+        try
+        {
+            return string.Equals(Path.GetFullPath(actualImagePath), Path.GetFullPath(expectedImagePath),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private bool TryCreateUserProcess(int sessionId, string executablePath, string arguments)
