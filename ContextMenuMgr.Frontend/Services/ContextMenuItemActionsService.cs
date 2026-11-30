@@ -265,7 +265,7 @@ public sealed class ContextMenuItemActionsService
         if (_portableUser is not null)
         {
             StartForInteractiveUser(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                [target], _portableUser.Context.ProfilePath);
+                (string[])[target], _portableUser.Context.ProfilePath);
             return;
         }
 #endif
@@ -278,7 +278,7 @@ public sealed class ContextMenuItemActionsService
         if (_portableUser is not null)
         {
             StartForInteractiveUser(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                [path], _portableUser.Context.ProfilePath);
+                (string[])[path], _portableUser.Context.ProfilePath);
             return;
         }
 #endif
@@ -348,7 +348,7 @@ public sealed class ContextMenuItemActionsService
         if (_portableUser is not null)
         {
             StartForInteractiveUser(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe"),
-                forceNewInstance ? ["-m"] : [], _portableUser.Context.ProfilePath);
+                forceNewInstance ? ["-m"] : Array.Empty<string>(), _portableUser.Context.ProfilePath);
             return;
         }
 #endif

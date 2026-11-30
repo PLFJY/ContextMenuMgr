@@ -234,6 +234,15 @@ function Invoke-GenerationCase {
         -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-wrong-local-fragment' `
         -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('#/ContextMenuManagerPlus.Portable.exe', '#/wrong.exe') }
     Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-extra-shortcut' `
+        -Mutate { param($m) $m.shortcuts = @($m.shortcuts) + ,@('unexpected.exe', 'Unexpected') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-extra-shortcut-field' `
+        -Mutate { param($m) $m.shortcuts[0] = @($m.shortcuts[0]) + 'unexpected argument' }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-extra-persist-path' `
+        -Mutate { param($m) $m.persist = @('Data', 'Logs') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
         -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-installer-substitution' `
         -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('-portable.exe', '-Setup.exe') }
     Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `

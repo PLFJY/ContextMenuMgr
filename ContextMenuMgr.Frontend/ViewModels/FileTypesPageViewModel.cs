@@ -193,13 +193,13 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
     public string Title => _localization.Translate("FileTypesPageTitle");
 
     [ObservableProperty]
-    private int _selectedTabIndex = -1;
+    public partial int SelectedTabIndex { get; set; } = -1;
 
     [ObservableProperty]
-    private bool _isBatchManagementActive;
+    public partial bool IsBatchManagementActive { get; set; }
 
     [ObservableProperty]
-    private FileTypeBatchManagementViewModel? _batchManagement;
+    public partial FileTypeBatchManagementViewModel? BatchManagement { get; set; }
 
     [RelayCommand]
     private async Task OpenBatchManagementAsync(ContextMenuItemViewModel? sourceItem)
@@ -315,7 +315,7 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
 
     private static IReadOnlyList<SceneOptionViewModel> CreatePerceivedTypeOptions(LocalizationService localization)
     {
-        return
+        return (SceneOptionViewModel[])
         [
             new("Text", localization.Translate("PerceivedTypeText")),
             new("Document", localization.Translate("PerceivedTypeDocument")),
@@ -329,7 +329,7 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
 
     private static IReadOnlyList<SceneOptionViewModel> CreateDirectoryTypeOptions(LocalizationService localization)
     {
-        return
+        return (SceneOptionViewModel[])
         [
             new("Document", localization.Translate("DirectoryTypeDocument")),
             new("Image", localization.Translate("DirectoryTypeImage")),

@@ -127,7 +127,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
         DocumentIconRepairDescription = _localization.Translate("DocumentIconRepairDescription");
         DocumentIconRepairChangedHint = _localization.Translate("DocumentIconRepairChangedHint");
         OnPropertyChanged(nameof(DocumentIconRepairStatusText));
-        DropEffectOptions =
+        DropEffectOptions = (DefaultDropEffect[])
         [
             DefaultDropEffect.Default,
             DefaultDropEffect.Copy,
@@ -1768,7 +1768,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
 #if CONTEXTMENUMGR_IN_PROCESS
                         InProcessBootstrap.User.StartNonElevatedProcess(
                             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                            ["ms-settings:defaultapps"], InProcessBootstrap.User.Context.ProfilePath);
+                            new[] { "ms-settings:defaultapps" }, InProcessBootstrap.User.Context.ProfilePath);
 #else
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:defaultapps")
                             { UseShellExecute = true });

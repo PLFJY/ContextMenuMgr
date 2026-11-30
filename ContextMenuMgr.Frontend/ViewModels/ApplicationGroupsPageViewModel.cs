@@ -93,11 +93,11 @@ public partial class ApplicationGroupsPageViewModel : ObservableObject, IDisposa
 
     [RelayCommand(CanExecute = nameof(CanDeleteOrUndoItem))]
     private Task DeleteOrUndoItemAsync(ContextMenuItemViewModel? item) => item is null ? Task.CompletedTask
-        : ApplySelectionAsync(GetGroupIdentity(item), [item], item.IsDeleted ? ApplicationGroupOperation.Restore : ApplicationGroupOperation.Delete, requireChecked: false);
+        : ApplySelectionAsync(GetGroupIdentity(item), (ContextMenuItemViewModel[])[item], item.IsDeleted ? ApplicationGroupOperation.Restore : ApplicationGroupOperation.Delete, requireChecked: false);
 
     [RelayCommand(CanExecute = nameof(CanPermanentlyDeleteItem))]
     private Task PermanentlyDeleteItemAsync(ContextMenuItemViewModel? item) => item is null ? Task.CompletedTask
-        : PurgeSelectionAsync(GetGroupIdentity(item), [item], requireChecked: false);
+        : PurgeSelectionAsync(GetGroupIdentity(item), (ContextMenuItemViewModel[])[item], requireChecked: false);
 
     internal Task PurgeGroupSelectionAsync(ApplicationGroupViewModel group)
         => PurgeSelectionAsync(group.Identity, group.AllItems.Where(static item => item.IsApplicationGroupChecked).ToArray(), requireChecked: true);

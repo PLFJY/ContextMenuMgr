@@ -343,7 +343,7 @@ public sealed class Windows11ContextMenuService : IDisposable
                 },
                 [],
                 new Windows11ComServerInfo(entry.HandlerClsid, entry.FilePath, entry.DisplayName),
-                [ToContextType(entry.Category)])
+                (string[])[ToContextType(entry.Category)])
             {
                 IsEnabled = entry.IsEnabled,
                 SourceKind = entry.Windows11SourceKind,
@@ -370,9 +370,9 @@ public sealed class Windows11ContextMenuService : IDisposable
 
         var contextTypes = entry.Windows11ContextTypes.Count > 0
             ? entry.Windows11ContextTypes
-            : [ToContextType(entry.Category)];
+            : (string[])[ToContextType(entry.Category)];
         var contextMenus = entry.Windows11Verbs
-            .Select(verb => new Windows11ContextMenuVerb(verb.Id, verb.Id, [verb.ContextType]))
+            .Select(verb => new Windows11ContextMenuVerb(verb.Id, verb.Id, (string[])[verb.ContextType]))
             .ToArray();
         var comDisplayName = entry.Windows11ComServerDisplayName
             ?? entry.Windows11ComClassDisplayName

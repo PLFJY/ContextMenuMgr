@@ -262,7 +262,7 @@ public sealed class ContextMenuGlobalSearchService : IDisposable
             FallbackIconSymbol = GetFallbackIconSymbol(item.Category),
             JumpText = _localization.Translate("GlobalSearchJump"),
             SearchBlob = ContextMenuSearchMatcher.CreateSearchBlob(
-            [
+            (string?[])[
                 item.DisplayName,
                 item.KeyName,
                 item.Entry.RegistryPath,
@@ -329,7 +329,7 @@ public sealed class ContextMenuGlobalSearchService : IDisposable
             FallbackIconSymbol = SymbolRegular.AppsListDetail20,
             JumpText = _localization.Translate("GlobalSearchJump"),
             SearchBlob = ContextMenuSearchMatcher.CreateSearchBlob(
-            [
+            (string?[])[
                 primary.DisplayName,
                 primary.Package.FullName,
                 primary.Package.DisplayName,

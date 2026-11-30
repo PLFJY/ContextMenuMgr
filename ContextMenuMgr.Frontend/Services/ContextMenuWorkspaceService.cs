@@ -44,7 +44,9 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
     private bool _notificationsInitialized;
     private bool _fullyInitialized;
     private bool _uiStateActive;
+#if !CONTEXTMENUMGR_IN_PROCESS
     private bool _trayHostEnsured;
+#endif
     private ServiceAttentionState _serviceAttentionState = ServiceAttentionState.None;
 
     /// <summary>
@@ -839,7 +841,9 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
         if (result.Success)
         {
             IsBackendReady = true; // Bootstrap success includes verified pipe Ping.
+#if !CONTEXTMENUMGR_IN_PROCESS
             _trayHostEnsured = false;
+#endif
             UpdateServiceAttention(ServiceAttentionState.None);
             await EnsureTrayHostAsync();
             await RefreshAsync();
@@ -1327,7 +1331,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
     private async Task EnsureTrayHostAsync()
     {
 #if CONTEXTMENUMGR_IN_PROCESS
-        _trayHostEnsured = true;
         return;
 #else
         if (_trayHostEnsured)

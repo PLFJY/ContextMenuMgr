@@ -50,7 +50,7 @@ internal sealed class InProcessBackendRuntime : IAsyncDisposable
             var settings = new BackendProtectionSettingsStore(RuntimePaths.BackendProtectionSettingsPath, logger);
             var backups = new RegistryBackupService(RuntimePaths.DeletedBackupsDirectory, logger, identity);
             var core = new BackendCore(logger, state, backups, settings, user.TryOpenClassesRoot,
-                () => [user.TryGetContext() ?? throw new InvalidOperationException("The verified desktop user is no longer available.")],
+                () => new[] { user.TryGetContext() ?? throw new InvalidOperationException("The verified desktop user is no longer available.") },
                 enableProtectionWorkflows: false, expandInteractiveEnvironment: user.ExpandEnvironmentVariables,
                 useFrontendClassesRootForMetadata: true);
             return new InProcessBackendRuntime(user, core, state, logger);

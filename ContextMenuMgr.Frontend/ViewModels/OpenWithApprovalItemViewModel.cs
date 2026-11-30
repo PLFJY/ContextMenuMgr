@@ -19,7 +19,7 @@ public partial class OpenWithApprovalItemViewModel(OpenWithPendingReview review,
     public string Explanation => IsStateUncertain ? localization.Translate("OpenWithOperationUncertain")
         : Review.Limitation is { Length: > 0 } reason ? localization.Translate(reason)
         : localization.Translate(Review.IsQuarantined ? "OpenWithReviewNotice" : "OpenWithReviewPreserveDisabled");
-    public IReadOnlyList<ApprovalTagChipViewModel> CategoryTags => [new(localization.Translate("OpenWithPageTitle"), false)];
+    public IReadOnlyList<ApprovalTagChipViewModel> CategoryTags => new[] { new ApprovalTagChipViewModel(localization.Translate("OpenWithPageTitle"), false) };
     public bool CanAccept => IsBackendAvailable && Review.CanAccept && !IsBusy && !IsStateUncertain;
     public bool CanReject => IsBackendAvailable && Review.CanReject && !IsBusy && !IsStateUncertain;
     public string AcceptText => localization.Translate(Review.IsQuarantined ? "OpenWithAllowRegistration" : "OpenWithAcceptRegistration");

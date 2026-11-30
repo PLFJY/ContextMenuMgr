@@ -51,9 +51,9 @@ Scoop architecture=64bit/32bit/arm64 各精确选择对应 SC EXE。hash 由脚�
 
 ## Scoop 生成、验证与写入
 
-[New-ScoopManifest](../Scripts/PackageManagers/New-ScoopManifest.ps1) 生成单渠道 manifest；[Test-ScoopManifest](../Scripts/PackageManagers/Test-ScoopManifest.ps1) 独立核对 Stable/Beta app identity 与 expected channel、assetVersion 与 Release tag 的对应、恰好 `64bit`/`32bit`/`arm64` 三个架构、`PLFJY/ContextMenuMgr` GitHub HTTPS Release URL、准确 SC Portable EXE 文件名和 `#/ContextMenuManagerPlus.Portable.exe` fragment，以及 64 位 SHA-256、license、`Data`、互斥 pre_install 和 shortcuts 二维数组形状。workflow 和 fixture 都传入 expected Release tag/channel。它拒绝额外或缺失架构、错误仓库/tag/fragment、ZIP、FD、Setup 或 filename/architecture 混用。
+[New-ScoopManifest](../Scripts/PackageManagers/New-ScoopManifest.ps1) 生成单渠道 manifest；[Test-ScoopManifest](../Scripts/PackageManagers/Test-ScoopManifest.ps1) 独立核对 Stable/Beta app identity 与 expected channel、assetVersion 与 Release tag 的对应、恰好 `64bit`/`32bit`/`arm64` 三个架构、`PLFJY/ContextMenuMgr` GitHub HTTPS Release URL、准确 SC Portable EXE 文件名和 `#/ContextMenuManagerPlus.Portable.exe` fragment，以及 64 位 SHA-256、license、`Data`、互斥 pre_install 和 shortcuts 二维数组形状。快捷方式必须恰有一个双字段条目，目标和渠道显示名均精确匹配；持久路径只允许 `Data`，拒绝额外快捷方式、条目字段或持久目录。workflow 和 fixture 都传入 expected Release tag/channel。它拒绝额外或缺失架构、错误仓库/tag/fragment、ZIP、FD、Setup 或 filename/architecture 混用。
 
-`ConvertFrom-Json` 会受到单对象/数组和管道枚举影响。此 validator 使用 `-NoEnumerate`，检查首个 shortcut 是 IList、重新序列化以 `[[` 开始；workflow 显式用 **pwsh** 调用。该参数不因脚本标注 Requires 5.1 就自动存在于 Windows PowerShell 5.1，不能把所有 package scripts 一概称为 5.1 端到端兼容。其它 JSON 输入按自己的结构处理，不以 `.Count` 单独推断数组类型。
+`ConvertFrom-Json` 会受到单对象/数组和管道枚举影响。此 validator 使用 `-NoEnumerate`，检查 shortcuts 是 IList、恰有一个双字段项并重新序列化确认其形状仍为嵌套数组；workflow 显式用 **pwsh** 调用。该参数不因脚本标注 Requires 5.1 就自动存在于 Windows PowerShell 5.1，不能把所有 package scripts 一概称为 5.1 端到端兼容。其它 JSON 输入按自己的结构处理，不以 `.Count` 单独推断数组类型。
 
 [Update-ScoopBucket](../Scripts/PackageManagers/Update-ScoopBucket.ps1) 克隆 bucket，复制当前 manifest，显示 status/diff；DryRun 后返回，real-run 才 add/commit/push。token 只在真实写入时要求。当前不是 partial/sparse clone，bucket 异常膨胀/长路径仍可能失败。push 成功仅为 bucket 提交，不证明安装/upgrade、服务健康或该渠道真实可用。
 

@@ -262,7 +262,7 @@ public partial class ShellViewModel : ObservableObject, IDisposable
 #if CONTEXTMENUMGR_IN_PROCESS
             using var process = InProcessBootstrap.User.StartNonElevatedProcess(
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "cmd.exe"),
-                ["/d", "/c", BuildIconCacheRefreshCommand()], InProcessBootstrap.User.Context.ProfilePath);
+                new[] { "/d", "/c", BuildIconCacheRefreshCommand() }, InProcessBootstrap.User.Context.ProfilePath);
 #else
             var process = Process.Start(new ProcessStartInfo
             {

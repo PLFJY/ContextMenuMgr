@@ -93,18 +93,25 @@ $expectedShortcutName = switch ($ExpectedAppName) {
 
 Assert-True -Condition ($null -ne $manifest.shortcuts) -Message 'Scoop shortcuts is missing.'
 $shortcuts = $manifest.shortcuts
-Assert-True -Condition ($shortcuts.Count -ge 1) -Message 'Scoop shortcuts must contain at least one shortcut entry.'
-Assert-True -Condition ($shortcuts[0] -is [System.Collections.IList]) -Message 'Scoop first shortcut entry must be an array.'
+Assert-True -Condition ($shortcuts -is [System.Collections.IList]) -Message 'Scoop shortcuts must be an array.'
+Assert-True -Condition ($shortcuts.Count -eq 1) -Message 'Scoop shortcuts must contain exactly one shortcut entry.'
+Assert-True -Condition ($shortcuts[0] -is [System.Collections.IList]) -Message 'Scoop shortcut entry must be an array.'
 
 $firstShortcut = $shortcuts[0]
-Assert-True -Condition ($firstShortcut.Count -ge 2) -Message 'Scoop first shortcut entry must contain target and shortcut name.'
-Assert-True -Condition ([string] $firstShortcut[0] -eq $portableFilename) -Message "Scoop first shortcut target must be $portableFilename."
-Assert-True -Condition ([string] $firstShortcut[1] -eq $expectedShortcutName) -Message "Scoop first shortcut name must be '$expectedShortcutName'."
+Assert-True -Condition ($firstShortcut.Count -eq 2) -Message 'Scoop shortcut entry must contain exactly a target and display name.'
+Assert-True -Condition ([string] $firstShortcut[0] -ceq $portableFilename) -Message "Scoop first shortcut target must be $portableFilename."
+Assert-True -Condition ([string] $firstShortcut[1] -ceq $expectedShortcutName) -Message "Scoop first shortcut name must be '$expectedShortcutName'."
 
 $shortcutJson = ConvertTo-Json -InputObject $manifest.shortcuts -Depth 10 -Compress
 Assert-True -Condition ($shortcutJson.StartsWith('[[')) -Message "Scoop shortcuts must serialize as a nested array, got: $shortcutJson"
 
-Assert-True -Condition (@($manifest.persist) -contains 'Data') -Message 'Scoop persist must contain Data.'
+if ($manifest.persist -is [System.Collections.IList]) {
+    $persistencePaths = @($manifest.persist)
+}
+else {
+    $persistencePaths = @([string] $manifest.persist)
+}
+Assert-True -Condition ($persistencePaths.Count -eq 1 -and $persistencePaths[0] -ceq 'Data') -Message "Scoop persist must contain only the 'Data' directory."
 
 $preInstall = (@($manifest.pre_install) -join "`n")
 Assert-True -Condition (-not [string]::IsNullOrWhiteSpace($preInstall)) -Message 'Scoop pre_install is missing.'

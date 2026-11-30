@@ -11,7 +11,7 @@ namespace ContextMenuMgr.Frontend.Services;
 public static class ContextMenuListPresentation
 {
     public static IReadOnlyList<string> SortPropertyNames { get; } =
-    [
+    (string[])[
         nameof(ContextMenuItemViewModel.SortAttentionWeight),
         nameof(ContextMenuItemViewModel.SortDeletedWeight),
         nameof(ContextMenuItemViewModel.DisplayName)

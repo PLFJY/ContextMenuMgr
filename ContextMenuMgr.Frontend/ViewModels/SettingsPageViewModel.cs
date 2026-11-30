@@ -1043,11 +1043,12 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         if (_disposed || _initialSettingsLoadInProgress || !_workspace.IsBackendReady) return;
         _initialSettingsLoadInProgress = true;
         IsLifecycleSettingsEnabled = false;
+#if !CONTEXTMENUMGR_IN_PROCESS
         var lifecyclePolicyLoaded = false;
+#endif
         try
         {
 #if CONTEXTMENUMGR_IN_PROCESS
-            lifecyclePolicyLoaded = true;
             await LoadWin11ModernContextMenuSettingAsync();
 #else
             // Load auto-start setting from backend (async, non-blocking)

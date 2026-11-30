@@ -7,43 +7,43 @@ namespace ContextMenuMgr.Frontend.Services;
 public partial class MenuItemFormData : ObservableObject
 {
     [ObservableProperty]
-    private string _name = string.Empty;
+    public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _targetPath = string.Empty;
+    public partial string TargetPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _arguments = string.Empty;
+    public partial string Arguments { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _workingDirectory = string.Empty;
+    public partial string WorkingDirectory { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _iconPath = string.Empty;
+    public partial string IconPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _runAsAdmin;
+    public partial bool RunAsAdmin { get; set; }
 
     [ObservableProperty]
-    private string _groupName = string.Empty;
+    public partial string GroupName { get; set; } = string.Empty;
 }
 
 public partial class ShellNewFormData : ObservableObject
 {
     [ObservableProperty]
-    private string _extension = string.Empty;
+    public partial string Extension { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _displayName = string.Empty;
+    public partial string DisplayName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _iconPath = string.Empty;
+    public partial string IconPath { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _command = string.Empty;
+    public partial string Command { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _beforeSeparator;
+    public partial bool BeforeSeparator { get; set; }
 }
 
 public class MenuItemFormDialog

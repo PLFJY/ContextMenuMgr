@@ -622,7 +622,7 @@ public partial class CategoryPageViewModel : ObservableObject, IDisposable
 
     private static string CreateSafeKeyName(string displayName)
     {
-        var invalidCharacters = new HashSet<char>(['\\', '/', '*', '?', '"', '<', '>', '|']);
+        var invalidCharacters = new HashSet<char>(new[] { '\\', '/', '*', '?', '"', '<', '>', '|' });
         var keyName = new string(displayName.Where(character => !char.IsControl(character) && !invalidCharacters.Contains(character)).ToArray()).Trim();
         return string.IsNullOrWhiteSpace(keyName) ? DefaultCustomMenuItemKeyName : keyName;
     }
