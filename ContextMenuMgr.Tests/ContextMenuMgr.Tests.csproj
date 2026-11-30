@@ -37,6 +37,8 @@
     <ProjectReference Include="..\ContextMenuMgr.Contracts\ContextMenuMgr.Contracts.csproj" />
     <ProjectReference Include="..\ContextMenuMgr.Core\ContextMenuMgr.Core.csproj" />
     <ProjectReference Include="..\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj" />
+    <ProjectReference Include="..\Scripts\PortableArtifactVerifier\PortableArtifactVerifier.csproj" />
+    <ProjectReference Include="..\Scripts\PortableArtifactVerifier.TestFixtures\PortableArtifactVerifier.TestFixtures.csproj" />
   </ItemGroup>
 
 </Project>

@@ -4,7 +4,11 @@ param(
     [Parameter(Mandatory)] [string] $ExecutablePath,
     [Parameter(Mandatory)] [ValidateSet('win-x86', 'win-x64', 'win-arm64')] [string] $RuntimeIdentifier,
     [Parameter(Mandatory)] [string] $Version,
-    [Parameter(Mandatory)] [ValidateSet('self-contained', 'framework-dependent')] [string] $DistributionMode
+    [Parameter(Mandatory)] [ValidateSet('self-contained', 'framework-dependent')] [string] $DistributionMode,
+    [string] $UnbundledInputDirectory,
+    [string] $ProbeHostInputRoot,
+    [string] $FinalAssetPath,
+    [string] $InventoryPath
 )
 
 Set-StrictMode -Version Latest
@@ -92,6 +96,32 @@ $manifestXml = [xml] ([Text.Encoding]::UTF8.GetString($manifestBytes).Trim([char
 $requestedExecutionLevel = $manifestXml.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
 if ($null -eq $requestedExecutionLevel -or $requestedExecutionLevel.GetAttribute('level') -cne 'requireAdministrator' -or $requestedExecutionLevel.GetAttribute('uiAccess') -cne 'false') {
     throw 'Portable EXE manifest must request requireAdministrator with uiAccess=false.'
+}
+
+$verifierProject = Join-Path $repoRoot 'Scripts\PortableArtifactVerifier\PortableArtifactVerifier.csproj'
+$verifierOutput = Join-Path $repoRoot 'artifacts\tools\PortableArtifactVerifier'
+$verifierDll = Join-Path $verifierOutput 'PortableArtifactVerifier.dll'
+if (-not (Test-Path -LiteralPath $verifierProject -PathType Leaf)) { throw "Portable artifact verifier project is missing: $verifierProject" }
+$projectTime = (Get-Item -LiteralPath $verifierProject).LastWriteTimeUtc
+$sourceTime = (Get-ChildItem -LiteralPath (Split-Path -Parent $verifierProject) -Filter '*.cs' -File | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
+if (-not (Test-Path -LiteralPath $verifierDll) -or $sourceTime -gt (Get-Item -LiteralPath $verifierDll).LastWriteTimeUtc -or $projectTime -gt (Get-Item -LiteralPath $verifierDll).LastWriteTimeUtc) {
+    New-Item -ItemType Directory -Path $verifierOutput -Force | Out-Null
+    & dotnet build $verifierProject -c Release -o $verifierOutput --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not build the Portable bundle inventory verifier.' }
+}
+$verifierArguments = @(
+    $verifierDll, 'inspect', '--exe', $exePath, '--publish-dir', $publishRoot,
+    '--rid', $RuntimeIdentifier, '--mode', $DistributionMode, '--version', $Version
+)
+if (-not [string]::IsNullOrWhiteSpace($UnbundledInputDirectory)) { $verifierArguments += @('--inputs-dir', (Resolve-Path -LiteralPath $UnbundledInputDirectory).Path) }
+if (-not [string]::IsNullOrWhiteSpace($ProbeHostInputRoot)) { $verifierArguments += @('--probehost-input-root', (Resolve-Path -LiteralPath $ProbeHostInputRoot).Path) }
+if (-not [string]::IsNullOrWhiteSpace($FinalAssetPath)) { $verifierArguments += @('--final-asset', (Resolve-Path -LiteralPath $FinalAssetPath).Path) }
+$inventoryJson = & dotnet @verifierArguments
+if ($LASTEXITCODE -ne 0) { throw "Portable bundle inventory verification failed: $inventoryJson" }
+if (-not [string]::IsNullOrWhiteSpace($InventoryPath)) {
+    $inventoryDirectory = Split-Path -Parent $InventoryPath
+    New-Item -ItemType Directory -Path $inventoryDirectory -Force | Out-Null
+    $inventoryJson | Set-Content -LiteralPath $InventoryPath -Encoding UTF8
 }
 
 $bundleResult = Invoke-ILSpy -ToolArguments @($exePath)

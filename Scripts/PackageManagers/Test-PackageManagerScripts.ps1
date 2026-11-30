@@ -118,6 +118,34 @@ function New-SampleAssets {
     })
 }
 
+function Assert-ScoopManifestRejected {
+    param(
+        [Parameter(Mandatory)] [string] $ManifestPath,
+        [Parameter(Mandatory)] [string] $Root,
+        [Parameter(Mandatory)] [string] $AppName,
+        [Parameter(Mandatory)] [string] $Version,
+        [Parameter(Mandatory)] [string] $AssetVersion,
+        [Parameter(Mandatory)] [string] $ReleaseTag,
+        [string] $ChannelOverride = '',
+        [Parameter(Mandatory)] [scriptblock] $Mutate,
+        [Parameter(Mandatory)] [string] $CaseName
+    )
+
+    $casePath = Join-Path $Root "$CaseName.json"
+    $channel = if (-not [string]::IsNullOrWhiteSpace($ChannelOverride)) { $ChannelOverride } elseif ($AppName -eq 'contextmenumgrplus-beta') { 'beta' } else { 'stable' }
+    $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
+    & $Mutate $manifest
+    Write-Json -Path $casePath -Value $manifest
+    $rejected = $false
+    try {
+        & (Join-Path $scriptDir 'Test-ScoopManifest.ps1') -ManifestPath $casePath -ExpectedAppName $AppName `
+            -ExpectedVersion $Version -ExpectedAssetVersion $AssetVersion -ExpectedReleaseTag $ReleaseTag `
+            -ExpectedChannel $channel | Out-Null
+    }
+    catch { $rejected = $true }
+    Assert-True -Condition $rejected -Message "Scoop validator accepted invalid fixture '$CaseName'."
+}
+
 function Invoke-GenerationCase {
     param(
         [Parameter(Mandatory)] [string] $Root,
@@ -186,7 +214,35 @@ function Invoke-GenerationCase {
         -ManifestPath $scoopPath `
         -ExpectedAppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
         -ExpectedVersion $ExpectedPackageVersion `
-        -ExpectedAssetVersion $assetVersion
+        -ExpectedAssetVersion $assetVersion `
+        -ExpectedReleaseTag $Tag `
+        -ExpectedChannel $ExpectedChannel
+
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-wrong-repository' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('PLFJY/ContextMenuMgr', 'elsewhere/ContextMenuMgr') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-wrong-tag' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace("/download/$Tag/", '/download/v0.0.0-wrong/') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-wrong-architecture' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('-x64-', '-arm64-') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-extra-architecture' `
+        -Mutate { param($m) $m.architecture | Add-Member -NotePropertyName 'x64' -NotePropertyValue $m.architecture.'64bit' }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-wrong-local-fragment' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('#/ContextMenuManagerPlus.Portable.exe', '#/wrong.exe') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-installer-substitution' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('-portable.exe', '-Setup.exe') }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -CaseName 'scoop-framework-dependent-substitution' `
+        -Mutate { param($m) $m.architecture.'64bit'.url = $m.architecture.'64bit'.url.Replace('-self-contained-', '-framework-dependent-') }
+    $oppositeChannel = if ($ExpectedChannel -eq 'beta') { 'stable' } else { 'beta' }
+    Assert-ScoopManifestRejected -ManifestPath $scoopPath -Root $caseRoot -AppName ([System.IO.Path]::GetFileNameWithoutExtension($ExpectedScoopFile)) `
+        -Version $ExpectedPackageVersion -AssetVersion $assetVersion -ReleaseTag $Tag -ChannelOverride $oppositeChannel `
+        -CaseName 'scoop-mixed-channel' -Mutate { param($m) }
 
     $scoop = Get-Content -LiteralPath $scoopPath -Raw | ConvertFrom-Json
     Assert-Equal -Actual $scoop.license -Expected 'GPL-3.0-only' -Message "$Name Scoop license mismatch."

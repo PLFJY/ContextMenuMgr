@@ -10,7 +10,14 @@ param(
     [string] $ExpectedVersion,
 
     [Parameter(Mandatory)]
-    [string] $ExpectedAssetVersion
+    [string] $ExpectedAssetVersion,
+
+    [Parameter(Mandatory)]
+    [string] $ExpectedReleaseTag,
+
+    [Parameter(Mandatory)]
+    [ValidateSet('stable', 'beta')]
+    [string] $ExpectedChannel
 )
 
 Set-StrictMode -Version Latest
@@ -33,6 +40,8 @@ if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
 
 $manifestName = [System.IO.Path]::GetFileNameWithoutExtension($ManifestPath)
 Assert-True -Condition ($manifestName -eq $ExpectedAppName) -Message "Scoop manifest filename '$manifestName' does not match expected app '$ExpectedAppName'."
+Assert-True -Condition (($ExpectedChannel -eq 'stable' -and $ExpectedAppName -eq 'contextmenumgrplus') -or ($ExpectedChannel -eq 'beta' -and $ExpectedAppName -eq 'contextmenumgrplus-beta')) -Message "Scoop app '$ExpectedAppName' does not match expected channel '$ExpectedChannel'."
+Assert-True -Condition (($ExpectedReleaseTag -replace '^[vV]', '') -ceq $ExpectedAssetVersion) -Message "Scoop Release tag '$ExpectedReleaseTag' does not map to asset version '$ExpectedAssetVersion'."
 
 $rawJson = Get-Content -LiteralPath $ManifestPath -Raw
 $manifest = $rawJson | ConvertFrom-Json -NoEnumerate
@@ -47,16 +56,28 @@ $expectedAssets = @{
     '32bit' = "ContextMenuMgrPlus-$ExpectedAssetVersion-x86-self-contained-portable.exe"
     'arm64' = "ContextMenuMgrPlus-$ExpectedAssetVersion-arm64-self-contained-portable.exe"
 }
+$expectedArchitectures = @('64bit', '32bit', 'arm64')
+$actualArchitectures = @($manifest.architecture.PSObject.Properties.Name)
+$architectureDifference = @(Compare-Object -ReferenceObject $expectedArchitectures -DifferenceObject $actualArchitectures -CaseSensitive)
+Assert-True -Condition ($architectureDifference.Count -eq 0) -Message "Scoop architecture keys must be exactly: $($expectedArchitectures -join ', ')."
 $portableFilename = 'ContextMenuManagerPlus.Portable.exe'
 foreach ($architectureName in @('64bit', '32bit', 'arm64')) {
     $architecture = $manifest.architecture.$architectureName
     Assert-True -Condition ($null -ne $architecture) -Message "Scoop architecture.$architectureName is missing."
     Assert-True -Condition (-not [string]::IsNullOrWhiteSpace([string] $architecture.url)) -Message "Scoop architecture.$architectureName.url is missing."
     Assert-True -Condition ([string] $architecture.hash -match '^[A-Fa-f0-9]{64}$') -Message "Scoop architecture.$architectureName.hash is not a 64-character SHA256 hex string."
-    $uri = [Uri] ([string] $architecture.url -replace '#.*$', '')
+    $rawUri = [string] $architecture.url
+    $parts = $rawUri.Split('#', 2)
+    Assert-True -Condition ($parts.Count -eq 2) -Message "Scoop architecture.$architectureName.url must include a local filename fragment."
+    $uri = [Uri] $parts[0]
+    Assert-True -Condition ($uri.Scheme -ceq 'https' -and $uri.Host -ceq 'github.com' -and $uri.Query.Length -eq 0) -Message "Scoop architecture.$architectureName.url must use a direct HTTPS GitHub Release asset URL."
     $assetName = [System.IO.Path]::GetFileName($uri.AbsolutePath)
     Assert-True -Condition ($assetName -ceq $expectedAssets[$architectureName]) -Message "Scoop architecture.$architectureName.url must select exact asset '$($expectedAssets[$architectureName])'."
-    Assert-True -Condition ([string] $architecture.url -ceq ($uri.AbsoluteUri + "#/$portableFilename")) -Message "Scoop architecture.$architectureName.url must map to '$portableFilename'."
+    $expectedPath = "/PLFJY/ContextMenuMgr/releases/download/$ExpectedReleaseTag/$($expectedAssets[$architectureName])"
+    Assert-True -Condition ($uri.AbsolutePath -ceq $expectedPath) -Message "Scoop architecture.$architectureName.url must use repository PLFJY/ContextMenuMgr and release tag '$ExpectedReleaseTag'."
+    Assert-True -Condition ($parts[1] -ceq "/$portableFilename") -Message "Scoop architecture.$architectureName.url must map to '$portableFilename'."
+    $expectedUrl = "https://github.com$expectedPath#/$portableFilename"
+    Assert-True -Condition ($rawUri -ceq $expectedUrl) -Message "Scoop architecture.$architectureName.url must exactly match '$expectedUrl'."
     Assert-True -Condition ([string] $architecture.url -notmatch 'framework-dependent|\.zip(?:#|$)') -Message "Scoop architecture.$architectureName.url must not select FD or ZIP assets."
 }
 

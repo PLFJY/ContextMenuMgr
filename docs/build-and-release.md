@@ -112,7 +112,9 @@ G4 在服务暂停范围修订前重跑六个 G3 单文件 SC/FD × x86/x64/arm6
 
 ## G5 发布矩阵
 
-公开分发只包含 6 个 Inno Setup Installer 和 6 个 RID-specific 单文件 Portable EXE。Portable 文件名为 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-portable.exe`；Installer 保留 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-Setup.exe`。架构标签为 x86/x64/arm64，模式为 self-contained/framework-dependent。build.ps1 和 manual-release workflow 都按精确名称集合核验，不收集旧 ZIP、Data、报告或其它临时文件。发布资产由 [Verify-PortableSingleFileArtifact.ps1](../Scripts/Verify-PortableSingleFileArtifact.ps1) 使用仓库 pin 的 ILSpy CLI 检查 bundle；发布名只用于复制，不改 EXE 字节。
+公开分发只包含 6 个 Inno Setup Installer 和 6 个 RID-specific 单文件 Portable EXE。Portable 文件名为 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-portable.exe`；Installer 保留 `ContextMenuMgrPlus-<assetVersion>-<arch>-<distribution>-Setup.exe`。架构标签为 x86/x64/arm64，模式为 self-contained/framework-dependent。build.ps1 和 manual-release workflow 都按精确名称集合核验，不收集旧 ZIP、Data、报告或其它临时文件。
+
+[Verify-PortableSingleFileArtifact.ps1](../Scripts/Verify-PortableSingleFileArtifact.ps1) 保留仓库 pin 的 ILSpy CLI 作为独立 bundle 识别/资源检查，并调用 [PortableArtifactVerifier](../Scripts/PortableArtifactVerifier/PortableBundleInspector.cs) 读取实际 bundle manifest 与全部 entry。检查包括归一化路径、重复/非法路径、独立符号、宿主/持久数据/报告 payload、satellite、产品程序集 PE debug directory、ProbeHost 资源的真实字节/PE machine/SHA-256，以及版本化 Release EXE 与 publish EXE 的字节相同。bundle inventory 和日志留在忽略的 `artifacts/` 或 `build/publish-runs/`，不放进 `build/dist`。第三方程序集的 EmbeddedPortablePdb 属于上游输入时保持原字节，不对第三方程序集做剥离或重写；常规开发 PDB 生成策略仍由 G-1 MSBuild 配置负责。
 
 ```powershell
 .\build.ps1 -Configuration Release -MaxParallel 3
@@ -126,11 +128,15 @@ $env:INNO_SETUP_COMPILER = '<path to ISCC.exe>'
 .\build.ps1 -Configuration Release -MaxParallel 3
 ```
 
-12 个独立目标全部成功；Release 是 clean 输出，最大并发为 3。六个 Installer 均通过 Inno 编译和现有运行时清单校验；六个 Portable 均通过单 EXE、PE/RID、版本、管理员 manifest、ILSpy Bundle、Core/Contracts、静态资源、许可、ProbeHost 架构、无 Service/TrayHost、无产品 PDB/不支持 satellite 检查。最终十二个文件的 bytes/SHA-256 清单为忽略证据 `artifacts/g5-verification/release-artifact-inventory.json`，六个 Portable bundle 清单为 `artifacts/g5-verification/portable-bundle-inventory.jsonl`。完整构建日志在 `build/logs/`，不纳入提交。第一次执行因本机提取的 Inno 验证目录缺少 Chinese language files 而中止；补齐上游语言文件后 clean 重跑 12/12 通过，仓库安装配置没有因此改变。
+12 个独立目标全部成功；Release 是 clean 输出，最大并发为 3。六个 Installer 均通过 Inno 编译和现有运行时清单校验；G5 当时对六个 Portable 检查了单 EXE、PE/RID、版本、管理员 manifest、ILSpy bundle 识别、Core/Contracts、静态资源、许可和 ProbeHost 资源名称。G5 的 managed-entry 检查没有枚举整个 bundle，因此它不能证明无独立 PDB/其它 forbidden payload，也不能确认 ProbeHost 实际字节；这些属性由下述 G5.1 的结构化完整清单复核补足。最终十二个文件的 bytes/SHA-256 清单为忽略证据 `artifacts/g5-verification/release-artifact-inventory.json`，六个 Portable bundle 清单为 `artifacts/g5-verification/portable-bundle-inventory.jsonl`。完整构建日志在 `build/logs/`，不纳入提交。第一次执行因本机提取的 Inno 验证目录缺少 Chinese language files 而中止；补齐上游语言文件后 clean 重跑 12/12 通过，仓库安装配置没有因此改变。
 
 代表性 Beta x64 SC 目标成功生成 `ContextMenuMgrPlus-1.8.1-Beta+9d16321-x64-self-contained-Setup.exe` 和 `ContextMenuMgrPlus-1.8.1-Beta+9d16321-x64-self-contained-portable.exe`，验证版本标签直接来自当前 Beta 元数据与提交。重复 x64 FD Portable 构建的文件长度均为 36,507,111 字节且 bundle 检查通过，但两次 SHA-256 不同（`e28673e30e18d3cbf5203842565431ff95a045df3bdc795841b0dc73d9baefc4`、`27daf45c0ca366b9925ffc0704b393fb537e5b5d235af562615bc9ff7d4bf664`）；因此记录了产物尺寸/布局一致与二进制非确定性，原因尚未确定。普通无路径覆盖 `dotnet publish .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj -c Debug -r win-x64 --self-contained false -o <output>` 成功，0 warning、0 error，并产出 Service、TrayHost、Core/Contracts 与各自 runtime 文件。完整 Release 矩阵出现 432 条现有编译/analyzer warning（CsWinRT1032、MVVMTK0045、CS0219、CS0414），0 error。
 
 完整 Service 测试为 571 通过、4 跳过、0 失败；InProcess 为 532 通过、4 跳过、90 失败。与 G4 保存的 TRX 按失败 test identity 比对后，仍是同一组 90 个已知 InProcess 失败，没有新增或消失；TRX 与差异清单在 `artifacts/g5-verification/tests/`。包管理器脚本 fixture、Stable/Beta winget manifest 的本机 `winget validate` 和 GitCode 同步 fixture 均通过；未触发 Release workflow 或任何远端写入。
+
+G5.1 对 G5 的清单与 PDB 结论作了精确限定：原 G5 的 ILSpy managed-entry 检查没有独立枚举整个 bundle，也没有通过有效的 `.pdb` 搜索证明不存在独立符号；G5 的成功日志不能替代 G5.1 的完整清单检查。新 verifier 使用实际 runtime bundle manifest，解压读取托管程序集后区分 CodeView 等调试目录与 EmbeddedPortablePdb，并将每个 entry、ProbeHost 资源及来源/最终 EXE hash 写入结构化 inventory。当前 G5.1 运行证据和未验证场景见本页后续更新及 `artifacts/g5.1-verification/`。
+
+G5.1 当前代码已在 `build.ps1` 并行矩阵开始前构建 [PortableArtifactVerifier](../Scripts/PortableArtifactVerifier/PortableBundleInspector.cs)，独立 `Build-Target.ps1` 也会检查 verifier 是否需要重建。Portable 文件先复制到版本化资产路径，再由 verifier 比较 byte length 与 SHA-256；每次目标构建先清除其旧 inventory，结构化清单保存在 publish root 而不进入 `build/dist`。G5.1 的完整矩阵、直接 WPF SC/FD 发布、六个实际清单、Beta 样本和失败注入结果在忽略证据 `artifacts/g5.1-verification/`。测试/人工验收结果与 G6 未完成项以[Portable 基线 G5.1](portable-refactoring-baseline.md#g51-分发验证加固)为准。
 
 隔离 Scoop root 的实际安装/升级验证使用真实 Scoop CLI、本机新 x64 SC EXE 和 G4 目录中重建的旧 ZIP：旧包安装、ZIP→EXE 升级、后续 EXE→EXE 升级、SHA 校验、`current`/`Data` junction、快捷方式目标及合成设置/状态/备份持久化均已验证。该旧 ZIP 不是已发布二进制；固定已发布 v1.8.1 ZIP 下载在本机 `curl.exe` 因 Schannel TLS 握手失败（exit 35）被阻断，故官方 ZIP→EXE 真实升级仍列入 G6。当前 x64 SC 任意文件名启动成功，主窗口可响应，应用旁 `Data` 和 x86/x64 ProbeHost 已提取；没有执行菜单写入。没有执行真实 Installer 安装/升级、SC 无 .NET Runtime 启动或 elevated native extraction ACL 检查。
 

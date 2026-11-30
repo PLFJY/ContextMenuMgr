@@ -143,7 +143,9 @@ jobs:
             -ManifestPath (Join-Path (Join-Path $env:PACKAGE_OUTPUT_DIR 'scoop') '${{ steps.release.outputs.scoop_app }}.json') `
             -ExpectedAppName '${{ steps.release.outputs.scoop_app }}' `
             -ExpectedVersion '${{ steps.release.outputs.package_version }}' `
-            -ExpectedAssetVersion '${{ steps.release.outputs.asset_version }}'
+            -ExpectedAssetVersion '${{ steps.release.outputs.asset_version }}' `
+            -ExpectedReleaseTag '${{ steps.release.outputs.release_tag }}' `
+            -ExpectedChannel '${{ steps.release.outputs.channel }}'
 
       - name: Generate winget manifests
         shell: pwsh

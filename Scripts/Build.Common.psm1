@@ -1128,6 +1128,10 @@ function Invoke-PortableSingleFileBuildTarget {
     $platformLabel = Get-ArtifactPlatformLabel -Platform $Platform
     $publishDir = Join-Path $PublishRoot (Join-Path "portable-single-file" (Join-Path $DistributionMode $Platform))
     $taskArtifactsRoot = Join-Path $PublishRoot (Join-Path "_artifacts-portable" (Join-Path $DistributionMode $Platform))
+    Ensure-PortableArtifactVerifierBuilt -RepoRoot $RepoRoot
+    $assetName = "$ArtifactProductName-$Version-$platformLabel-$DistributionMode-portable.exe"
+    $inventoryPath = Join-Path $PublishRoot "$assetName.inventory.json"
+    Remove-Item -LiteralPath $inventoryPath -Force -ErrorAction SilentlyContinue
     Remove-DirectoryIfExists -Path $publishDir
     Remove-DirectoryIfExists -Path $taskArtifactsRoot
     New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
@@ -1144,17 +1148,41 @@ function Invoke-PortableSingleFileBuildTarget {
 
     $executableName = "ContextMenuManagerPlus.Portable.exe"
     $executablePath = Join-Path $publishDir $executableName
-    $verifier = Join-Path $RepoRoot "Scripts\Verify-PortableSingleFileArtifact.ps1"
     Ensure-FileExists -Path $executablePath -Description "Portable single-file executable"
-    $verification = & powershell -NoProfile -ExecutionPolicy Bypass -File $verifier -PublishDirectory $publishDir -ExecutablePath $executablePath -RuntimeIdentifier $runtimeIdentifier -Version $Version -DistributionMode $DistributionMode
-    if ($LASTEXITCODE -ne 0) { throw "Portable bundle validation failed ($runtimeIdentifier, $DistributionMode)." }
 
-    $assetName = "$ArtifactProductName-$Version-$platformLabel-$DistributionMode-portable.exe"
     $assetPath = Join-Path $DistRoot $assetName
     New-Item -ItemType Directory -Path $DistRoot -Force | Out-Null
     Copy-Item -LiteralPath $executablePath -Destination $assetPath -Force
     Ensure-FileExists -Path $assetPath -Description "Portable Release asset"
-    $inventoryPath = Join-Path $PublishRoot "$assetName.inventory.json"
-    $verification | Set-Content -LiteralPath $inventoryPath -Encoding UTF8
+    $unbundledInputDirectory = Join-Path $taskArtifactsRoot "bin\$($Configuration.ToLowerInvariant())_$runtimeIdentifier"
+    $probeHostInputRoot = Join-Path $taskArtifactsRoot "probehost-native\$Configuration\$runtimeIdentifier\$($distribution.SelfContained.ToString().ToLowerInvariant())"
+    $verifier = Join-Path $RepoRoot "Scripts\Verify-PortableSingleFileArtifact.ps1"
+    try {
+        $verification = & powershell -NoProfile -ExecutionPolicy Bypass -File $verifier `
+            -PublishDirectory $publishDir -ExecutablePath $executablePath -RuntimeIdentifier $runtimeIdentifier `
+            -Version $Version -DistributionMode $DistributionMode -UnbundledInputDirectory $unbundledInputDirectory `
+            -ProbeHostInputRoot $probeHostInputRoot -FinalAssetPath $assetPath -InventoryPath $inventoryPath
+        if ($LASTEXITCODE -ne 0) { throw "Portable bundle validation failed ($runtimeIdentifier, $DistributionMode)." }
+    }
+    catch {
+        Remove-Item -LiteralPath $assetPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $inventoryPath -Force -ErrorAction SilentlyContinue
+        throw
+    }
     return $assetPath
+}
+
+function Ensure-PortableArtifactVerifierBuilt {
+    param([Parameter(Mandatory)] [string] $RepoRoot)
+    $project = Join-Path $RepoRoot "Scripts\PortableArtifactVerifier\PortableArtifactVerifier.csproj"
+    $output = Join-Path $RepoRoot "artifacts\tools\PortableArtifactVerifier"
+    $assembly = Join-Path $output "PortableArtifactVerifier.dll"
+    if (-not (Test-Path -LiteralPath $project -PathType Leaf)) { throw "Portable artifact verifier project is missing: $project" }
+    $sources = @(Get-ChildItem -LiteralPath (Split-Path -Parent $project) -Filter "*.cs" -File)
+    $sourceTime = ($sources | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
+    $projectTime = (Get-Item -LiteralPath $project).LastWriteTimeUtc
+    if (-not (Test-Path -LiteralPath $assembly) -or $sourceTime -gt (Get-Item -LiteralPath $assembly).LastWriteTimeUtc -or $projectTime -gt (Get-Item -LiteralPath $assembly).LastWriteTimeUtc) {
+        New-Item -ItemType Directory -Path $output -Force | Out-Null
+        Invoke-External -FilePath "dotnet" -Arguments @("build", $project, "-c", "Release", "-o", $output, "--nologo") -ErrorMessage "Portable artifact verifier build failed."
+    }
 }

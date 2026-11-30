@@ -167,6 +167,7 @@ New-Item -ItemType Directory -Path $distRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $logsRoot -Force | Out-Null
 
 $version = Get-BuildVersion -ProjectPath $frontendProject -Configuration $Configuration
+Ensure-PortableArtifactVerifierBuilt -RepoRoot $repoRoot
 
 $tasks = New-Object System.Collections.Generic.List[object]
 foreach ($distributionMode in $DistributionModes) {
