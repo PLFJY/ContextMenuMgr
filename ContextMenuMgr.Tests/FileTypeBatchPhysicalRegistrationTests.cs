@@ -30,9 +30,11 @@ public sealed class FileTypeBatchPhysicalRegistrationTests
                 }
             }
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
             var catalog = new ContextMenuRegistryCatalog(logger,
-                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger),
-                new RegistryBackupService(Path.Combine(root, "backups"), logger),
+                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                    identityProvider),
+                new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider),
                 new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));
             var context = new BackendUserContext(WindowsIdentity.GetCurrent().User!.Value,
                 Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -71,9 +73,11 @@ public sealed class FileTypeBatchPhysicalRegistrationTests
             Create(names[1], $"batch{suffix}1_print", $"\"{Environment.SystemDirectory}\\rundll32.exe\" C:\\Missing\\b.dll,Entry");
             Create(names[2], $"other{suffix}0_open", "\"C:\\Missing\\other.exe\" \"%1\"");
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
             var catalog = new ContextMenuRegistryCatalog(logger,
-                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger),
-                new RegistryBackupService(Path.Combine(root, "backups"), logger),
+                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                    identityProvider),
+                new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider),
                 new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));
             var context = new BackendUserContext(WindowsIdentity.GetCurrent().User!.Value,
                 Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -129,9 +133,11 @@ public sealed class FileTypeBatchPhysicalRegistrationTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
             var catalog = new ContextMenuRegistryCatalog(logger,
-                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger),
-                new RegistryBackupService(Path.Combine(root, "backups"), logger),
+                new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                    identityProvider),
+                new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider),
                 new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));
             var context = new BackendUserContext(WindowsIdentity.GetCurrent().User!.Value,
                 Environment.UserName, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

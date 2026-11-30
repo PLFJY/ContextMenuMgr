@@ -1178,11 +1178,75 @@ function Ensure-PortableArtifactVerifierBuilt {
     $output = Join-Path $RepoRoot "artifacts\tools\PortableArtifactVerifier"
     $assembly = Join-Path $output "PortableArtifactVerifier.dll"
     if (-not (Test-Path -LiteralPath $project -PathType Leaf)) { throw "Portable artifact verifier project is missing: $project" }
-    $sources = @(Get-ChildItem -LiteralPath (Split-Path -Parent $project) -Filter "*.cs" -File)
-    $sourceTime = ($sources | Measure-Object -Property LastWriteTimeUtc -Maximum).Maximum
-    $projectTime = (Get-Item -LiteralPath $project).LastWriteTimeUtc
-    if (-not (Test-Path -LiteralPath $assembly) -or $sourceTime -gt (Get-Item -LiteralPath $assembly).LastWriteTimeUtc -or $projectTime -gt (Get-Item -LiteralPath $assembly).LastWriteTimeUtc) {
-        New-Item -ItemType Directory -Path $output -Force | Out-Null
-        Invoke-External -FilePath "dotnet" -Arguments @("build", $project, "-c", "Release", "-o", $output, "--nologo") -ErrorMessage "Portable artifact verifier build failed."
+    $null = New-Item -ItemType Directory -Path $output -Force
+    $lockPath = Join-Path $output "build.lock"
+    $lockWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $lock = $null
+    while ($null -eq $lock) {
+        try {
+            $lock = [System.IO.File]::Open(
+                $lockPath,
+                [System.IO.FileMode]::OpenOrCreate,
+                [System.IO.FileAccess]::ReadWrite,
+                [System.IO.FileShare]::None)
+        }
+        catch [System.IO.IOException] {
+            if ($lockWatch.Elapsed -gt [TimeSpan]::FromMinutes(2)) {
+                throw "Timed out waiting for the Portable artifact verifier build lock: $lockPath"
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+
+    try {
+        $toolDirectory = Split-Path -Parent $project
+        $inputPaths = @((Get-ChildItem -LiteralPath $toolDirectory -Filter "*.cs" -File | Select-Object -ExpandProperty FullName))
+        $inputPaths += $project
+        foreach ($name in @("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "NuGet.Config", "global.json")) {
+            $candidate = Join-Path $RepoRoot $name
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $inputPaths += $candidate }
+        }
+        $inputPaths = @($inputPaths | Sort-Object -Unique)
+        $sdkOutput = @(& dotnet --version 2>&1)
+        $sdkExitCode = $LASTEXITCODE
+        $sdkVersion = ($sdkOutput | Select-Object -First 1).ToString().Trim()
+        if ($sdkExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($sdkVersion)) {
+            throw "Could not resolve the .NET SDK used for the Portable artifact verifier build."
+        }
+        $fingerprintInput = "Configuration=Release`nSdk=$sdkVersion`n" + (($inputPaths | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$_|$hash"
+        }) -join "`n")
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try {
+            $fingerprintBytes = $sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($fingerprintInput))
+            $fingerprint = ([BitConverter]::ToString($fingerprintBytes)).Replace("-", "").ToLowerInvariant()
+        }
+        finally { $sha256.Dispose() }
+        $markerPath = Join-Path $output "build-inputs.sha256"
+        $requiredOutputs = @(
+            $assembly,
+            [System.IO.Path]::ChangeExtension($assembly, ".deps.json"),
+            [System.IO.Path]::ChangeExtension($assembly, ".runtimeconfig.json"))
+        $isUpToDate = $false
+        if (Test-Path -LiteralPath $markerPath -PathType Leaf) {
+            $savedFingerprint = (Get-Content -LiteralPath $markerPath -Raw).Trim()
+            $missingOutputs = @($requiredOutputs | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+            $isUpToDate = $savedFingerprint -eq $fingerprint -and $missingOutputs.Count -eq 0
+        }
+        if (-not $isUpToDate) {
+            Invoke-External -FilePath "dotnet" -Arguments @("build", $project, "-c", "Release", "-o", $output, "--nologo") -ErrorMessage "Portable artifact verifier build failed."
+            foreach ($required in $requiredOutputs) {
+                if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+                    throw "Portable artifact verifier build output is incomplete: $required"
+                }
+            }
+            $temporaryMarker = "$markerPath.tmp-$([Guid]::NewGuid().ToString('N'))"
+            [System.IO.File]::WriteAllText($temporaryMarker, $fingerprint + [Environment]::NewLine, [Text.Encoding]::ASCII)
+            Move-Item -LiteralPath $temporaryMarker -Destination $markerPath -Force
+        }
+    }
+    finally {
+        $lock.Dispose()
     }
 }

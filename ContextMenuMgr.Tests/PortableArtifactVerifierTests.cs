@@ -1,5 +1,8 @@
 using ContextMenuMgr.PortableArtifactVerifier;
 using ContextMenuMgr.PortableArtifactVerifier.TestFixtures;
+using System.IO.Compression;
+using System.Reflection;
+using System.Text;
 using Xunit;
 
 namespace ContextMenuMgr.Tests.Build;
@@ -67,6 +70,48 @@ public sealed class PortableArtifactVerifierTests
         var entries = RequiredEntries("framework-dependent");
         entries.Add(new BundleEntry("contextmenumgr.core.dll", "Assembly", 50, 1, 0));
         Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateBundleEntries(entries, "win-x64", "framework-dependent"));
+    }
+
+    [Fact]
+    public void RejectsBundleEntryOutsideSupportedInspectionSize()
+    {
+        var entries = RequiredEntries("framework-dependent");
+        entries.Add(new BundleEntry("large.dll", "Assembly", 5, 256L * 1024 * 1024 + 1, 0));
+
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateBundleEntries(
+            entries, "win-x64", "framework-dependent"));
+    }
+
+    [Fact]
+    public void RejectsCompressedEntryThatExpandsPastItsDeclaredSize()
+    {
+        var method = typeof(PortableBundleInspector).GetMethod("ReadEntry", BindingFlags.NonPublic | BindingFlags.Static)!;
+        byte[] compressed;
+        using (var buffer = new MemoryStream())
+        {
+            using (var deflate = new DeflateStream(buffer, CompressionLevel.SmallestSize, leaveOpen: true))
+                deflate.Write(Encoding.UTF8.GetBytes("payload exceeds declared length"));
+            compressed = buffer.ToArray();
+        }
+
+        var entry = new BundleEntry("payload.dll", "Assembly", 0, 8, compressed.Length);
+        var invocation = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [compressed, entry]));
+
+        Assert.IsType<InvalidDataException>(invocation.InnerException);
+    }
+
+    [Fact]
+    public void RejectsOverlappingAndOutOfFileBundlePayloadRanges()
+    {
+        var overlapping = RequiredEntries("framework-dependent");
+        overlapping[1] = overlapping[1] with { Offset = overlapping[0].Offset };
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateBundleEntries(
+            overlapping, "win-x64", "framework-dependent"));
+
+        var outside = RequiredEntries("framework-dependent");
+        outside[0] = outside[0] with { Offset = long.MaxValue };
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateBundleEntries(
+            outside, "win-x64", "framework-dependent", headerOffset: 100, fileLength: 100));
     }
 
     [Fact]

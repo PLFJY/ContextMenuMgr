@@ -6,8 +6,15 @@ using Xunit;
 
 namespace ContextMenuMgr.Tests;
 
+#if CONTEXTMENUMGR_IN_PROCESS
+[Collection("In-process bootstrap identity")]
+public sealed class ApplicationGroupBatchTests : IClassFixture<InProcessBootstrapTestContext>
+{
+    public ApplicationGroupBatchTests(InProcessBootstrapTestContext _) { }
+#else
 public sealed class ApplicationGroupBatchTests
 {
+#endif
     // Permanent: filtered selection and delayed mutations must not expand the
     // batch, enable disabled items, or turn a stale delete into Undo Delete.
     [Theory]

@@ -28,7 +28,8 @@ public sealed class InternalToggleBaselineTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var catalog = new ContextMenuRegistryCatalog(
                 logger, stateStore,
                 new RegistryBackupService(Path.Combine(root, "backups"), logger),
@@ -91,7 +92,8 @@ public sealed class InternalToggleBaselineTests
         try
         {
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var protection = new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger);
             var catalog = new ContextMenuRegistryCatalog(
                 logger, stateStore,
@@ -193,7 +195,8 @@ public sealed class InternalToggleBaselineTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var catalog = new ContextMenuRegistryCatalog(
                 logger,
                 stateStore,
@@ -277,7 +280,8 @@ public sealed class InternalToggleBaselineTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var catalog = new ContextMenuRegistryCatalog(
                 logger,
                 stateStore,
@@ -367,7 +371,8 @@ public sealed class InternalToggleBaselineTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var catalog = new ContextMenuRegistryCatalog(
                 logger,
                 stateStore,

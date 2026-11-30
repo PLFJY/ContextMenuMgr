@@ -25,6 +25,7 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
         var relativePath = $@"Software\Classes\{progId}";
         var physicalPath = $@"HKEY_USERS\{sid.Value}\{relativePath}\shell\print";
         var root = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-DeleteTests", suffix);
+        string? createdBackupPath = null;
         Directory.CreateDirectory(root);
         using var target = Registry.CurrentUser.CreateSubKey($@"{relativePath}\shell\print", writable: true)!;
         var originalSecurity = target.GetAccessControl();
@@ -42,12 +43,16 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             target.SetAccessControl(security);
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                identityProvider);
             var protectionStore = new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger);
             await protectionStore.SaveAsync(new BackendProtectionSettings
                 { LockNewContextMenuItems = protectionEnabled }, CancellationToken.None);
-            var catalog = new ContextMenuRegistryCatalog(logger, stateStore,
-                new RegistryBackupService(Path.Combine(root, "backups"), logger), protectionStore);
+            var backupService = new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider);
+            var catalog = new ContextMenuRegistryCatalog(logger, stateStore, backupService, protectionStore);
+            var backupsBefore = Directory.GetFiles(backupService.BackupDirectory)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var item = new ContextMenuEntry
             {
                 Id = $@"{progId}\shell|print",
@@ -73,6 +78,7 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             var states = await stateStore.LoadAsync(CancellationToken.None);
             if (shouldDelete)
             {
+                createdBackupPath = states[item.Id].BackupFilePath;
                 Assert.Null(actual);
                 Assert.True(response.Item!.IsDeleted);
                 Assert.True(states[item.Id].IsDeleted);
@@ -91,7 +97,8 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
                 Assert.Equal(protectionEnabled ? PipeErrorCodes.RegistryWriteProtectionEnabled
                     : PipeErrorCodes.RegistryMutationVerificationFailed, response.ErrorCode);
                 if (protectionEnabled)
-                    Assert.Empty(Directory.GetFiles(Path.Combine(root, "backups")));
+                    Assert.True(backupsBefore.SetEquals(Directory.GetFiles(backupService.BackupDirectory)),
+                        "A denied mutation must not add a recovery backup.");
             }
             using var preservedSibling = Registry.CurrentUser.OpenSubKey($@"{relativePath}\shell\sibling");
             Assert.Equal("untouched", preservedSibling!.GetValue(null));
@@ -111,6 +118,8 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             }
             target.Dispose();
             Registry.CurrentUser.DeleteSubKeyTree(relativePath, throwOnMissingSubKey: false);
+            if (createdBackupPath is not null && File.Exists(createdBackupPath))
+                File.Delete(createdBackupPath);
             Directory.Delete(root, recursive: true);
         }
     }
@@ -143,11 +152,14 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             }
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
+            var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                identityProvider);
+            var backupService = new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider);
             var catalog = new ContextMenuRegistryCatalog(
                 logger,
                 stateStore,
-                new RegistryBackupService(Path.Combine(root, "backups"), logger),
+                backupService,
                 new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));
             var userContext = new BackendUserContext(
                 sid,

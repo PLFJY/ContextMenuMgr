@@ -42,7 +42,8 @@ public sealed class DocumentIconRepairMutationTests : IDisposable
         var originals = DocumentIconRepairMutation.Capture(_user, _machine);
         Assert.Single(originals);
         var logger = new FileLogger(Path.Combine(_directory, "backend.log"));
-        var store = new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger);
+        var store = new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger,
+            TestHostIdentityProvider.CreateForCurrentUser(logger));
         await store.SaveAsync(new Dictionary<string, PersistedContextMenuState> {
             ["internal:document-icon-repair|test"] = new() { Id = "internal:document-icon-repair|test",
                 SourceRootPath = "internal:document-icon-repair", DocumentIconRepair = new() { UserSid = "test", Backups = originals } }
@@ -56,7 +57,8 @@ public sealed class DocumentIconRepairMutationTests : IDisposable
         using (var key = _user.OpenSubKey(@"WPS.Docx.6\DefaultIcon")!) Assert.Equal(WpsIcon, key.GetValue(""));
         using (var key = _user.OpenSubKey(".docx")!) Assert.Equal("WPS.Docx.6", key.GetValue(""));
 
-        var saved = await new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger).LoadAsync(CancellationToken.None);
+        var saved = await new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger,
+            TestHostIdentityProvider.CreateForCurrentUser(logger)).LoadAsync(CancellationToken.None);
         var undo = new DocumentIconRepairMutation(_user, _machine, saved.Values.Single().DocumentIconRepair!.Backups, false);
         undo.Apply(_user);
         using var restored = _user.OpenSubKey($@"{ProgId}\DefaultIcon")!;
@@ -167,7 +169,8 @@ public sealed class DocumentIconRepairMutationTests : IDisposable
     {
         SetOverride(ProgId, WpsIcon);
         var logger = new FileLogger(Path.Combine(_directory, "backend.log"));
-        var store = new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger);
+        var store = new ContextMenuStateStore(Path.Combine(_directory, "state.json"), logger,
+            TestHostIdentityProvider.CreateForCurrentUser(logger));
         var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
         var id = "internal:document-icon-repair|" + sid;
         await store.SaveAsync(new Dictionary<string, PersistedContextMenuState> {
@@ -190,7 +193,7 @@ public sealed class DocumentIconRepairMutationTests : IDisposable
     {
         var logger = new FileLogger(Path.Combine(_directory, "backend.log"));
         var storagePath = Path.Combine(_directory, "state.json");
-        var store = new ContextMenuStateStore(storagePath, logger);
+        var store = new ContextMenuStateStore(storagePath, logger, TestHostIdentityProvider.CreateForCurrentUser(logger));
         var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
         var context = new BackendUserContext(sid, "test", _directory, _directory, _directory, SessionId: 1);
         var catalog = new ContextMenuRegistryCatalog(logger, store,
@@ -200,7 +203,7 @@ public sealed class DocumentIconRepairMutationTests : IDisposable
         Assert.True(response.Success);
         Assert.False(response.OfficeSuiteCoexistence!.IsDocumentIconRepairEnabled);
         Assert.False(response.OfficeSuiteCoexistence.CanRestoreDocumentIcons);
-        var freshStore = new ContextMenuStateStore(storagePath, logger);
+        var freshStore = new ContextMenuStateStore(storagePath, logger, TestHostIdentityProvider.CreateForCurrentUser(logger));
         var saved = await freshStore.LoadAsync(CancellationToken.None);
         var preference = saved["internal:document-icon-repair|" + sid].DocumentIconRepair!;
         Assert.False(preference.Enabled);

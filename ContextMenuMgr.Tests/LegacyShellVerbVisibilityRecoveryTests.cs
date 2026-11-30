@@ -425,7 +425,8 @@ public sealed class LegacyShellVerbVisibilityRecoveryTests
     private static (ContextMenuRegistryCatalog Catalog, ContextMenuStateStore Store, BackendUserContext Context) CreateCatalog(string root)
     {
         var logger = new FileLogger(Path.Combine(root, "backend.log"));
-        var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+        var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+            TestHostIdentityProvider.CreateForCurrentUser(logger));
         var catalog = new ContextMenuRegistryCatalog(logger, store,
             new RegistryBackupService(Path.Combine(root, "backups"), logger),
             new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));

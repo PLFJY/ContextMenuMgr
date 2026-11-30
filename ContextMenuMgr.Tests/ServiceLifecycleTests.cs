@@ -10,8 +10,15 @@ using Xunit;
 
 namespace ContextMenuMgr.Tests;
 
+#if CONTEXTMENUMGR_IN_PROCESS
+[Collection("In-process bootstrap identity")]
+public sealed class ServiceLifecycleTests : IClassFixture<InProcessBootstrapTestContext>
+{
+    public ServiceLifecycleTests(InProcessBootstrapTestContext _) { }
+#else
 public sealed class ServiceLifecycleTests
 {
+#endif
     [Fact]
     public void FrontendDeploymentProcessMatchRequiresExpectedImageAndSession()
     {

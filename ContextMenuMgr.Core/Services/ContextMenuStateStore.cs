@@ -644,7 +644,7 @@ public sealed class ContextMenuStateStore
     {
         var targetDirectory = Path.Combine(
             _quarantineDirectory,
-            $"foreign-host-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{storedPrefix}");
+            $"foreign-host-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{GetSafePathSegment(storedPrefix)}");
         var targetPath = MoveToQuarantine(sourcePath, targetDirectory);
         await (_logger?.LogAsync(
             RuntimeLogLevel.Warning,
@@ -746,6 +746,15 @@ public sealed class ContextMenuStateStore
         => string.IsNullOrWhiteSpace(fingerprint)
             ? "<missing>"
             : fingerprint[..Math.Min(12, fingerprint.Length)];
+
+    private static string GetSafePathSegment(string value)
+    {
+        var safe = new string(value
+            .Where(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_')
+            .Take(32)
+            .ToArray());
+        return safe.Length == 0 ? "unknown" : safe;
+    }
 
     private static string GetAvailablePath(string path)
     {

@@ -1332,7 +1332,9 @@ public sealed class OpenWithRegistrationTests
         {
             var logger = new FileLogger(System.IO.Path.Combine(_logDirectory, "backend.log"));
             Store = new ContextMenuStateStore(StatePath, logger,
-                local ? new RuntimeHostIdentityProvider(logger, () => Context.Sid) : null,
+                local || RuntimeHosting.IsInProcess
+                    ? new RuntimeHostIdentityProvider(logger, () => Context.Sid)
+                    : null,
                 quarantineDirectory: System.IO.Path.Combine(_logDirectory, "quarantine"));
             Monitoring = new OpenWithMonitoringService(Store, logger,
                 new BackendUserContextResolver(logger).ResolveLoggedInUsers, protectionWorkflowEnabled: !local);

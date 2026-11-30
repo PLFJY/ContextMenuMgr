@@ -140,6 +140,8 @@ generic consistency 只保留无法自动归一化的真实注册表结构冲突
 
 `ContextMenuStateStore.SaveCoreAsync` 在 Portable identity 未可信时记录 ContextMenuStateStoreSaveSkipped、标记 IsCurrentHostIdentityVerified=false 并直接返回，未抛保存异常。OpenWith coordinator 显式检查该标记；不能从其它调用方 `await SaveAsync` 无异常一概推断已写盘。设计上 mutation 应以持久提交作为成功条件，但此分支与逐调用方传播/启动无用户场景仍需 Windows 集成核查。
 
+外来 host identity 的状态文件移入 `Quarantine` 时，完整指纹仍用于信任匹配；仅用于目录名的旧指纹前缀会限制为 ASCII 字母、数字、连字符和下划线，并截断到 32 字符。缺失身份的 `<missing>` 等占位文本不能直接成为 Windows 路径片段，以免安全隔离本身失败。
+
 ## 审核、重置与并发结果
 
 `BackendRuntime.HandleNewItemDetectedAsync` 接收 monitor 同次扫描的用户上下文，再调用 `QuarantineNewItemAsync`；隔离失败不采纳为已稳定新项。审核 `ApplyDecision` 在 gate 内取得一次完整快照并复用：Allow 启用并清 pending，Deny 保持禁用并清 pending，Remove 走删除路径；Win11 不提供删除 package 的伪操作。

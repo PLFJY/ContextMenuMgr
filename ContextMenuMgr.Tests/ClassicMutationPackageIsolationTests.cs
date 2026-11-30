@@ -25,7 +25,8 @@ public sealed class ClassicMutationPackageIsolationTests
                 command.SetValue(null, "cmd.exe /c exit", RegistryValueKind.String);
 
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var scans = 0;
             var packageCache = new PackagedContextMenuScanCache(_ =>
             {

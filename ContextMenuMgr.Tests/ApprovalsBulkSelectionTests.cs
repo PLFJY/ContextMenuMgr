@@ -6,8 +6,15 @@ using Xunit;
 
 namespace ContextMenuMgr.Tests;
 
+#if CONTEXTMENUMGR_IN_PROCESS
+[Collection("In-process bootstrap identity")]
+public sealed class ApprovalsBulkSelectionTests : IClassFixture<InProcessBootstrapTestContext>
+{
+    public ApprovalsBulkSelectionTests(InProcessBootstrapTestContext _) { }
+#else
 public sealed class ApprovalsBulkSelectionTests
 {
+#endif
     // Permanent: bulk review selection lives on the row view model (survives search filtering),
     // gates the bulk commands, and applies a decision only to checked rows through the workspace entry point.
     [Fact]

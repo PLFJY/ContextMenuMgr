@@ -9,8 +9,15 @@ using Xunit;
 
 namespace ContextMenuMgr.Tests;
 
+#if CONTEXTMENUMGR_IN_PROCESS
+[Collection("In-process bootstrap identity")]
+public sealed class MutationOutcomeTests : IClassFixture<InProcessBootstrapTestContext>
+{
+    public MutationOutcomeTests(InProcessBootstrapTestContext _) { }
+#else
 public sealed class MutationOutcomeTests
 {
+#endif
     [Fact]
     public async Task BulkPurge_CompletesEverySelectedCacheMutationAndPublishesOnlyCommittedRemovals()
     {

@@ -105,27 +105,32 @@ public sealed class DeletedItemsPurgeTests
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-purge-" + Guid.NewGuid().ToString("N"));
+        private readonly HashSet<string> _createdBackups = new(StringComparer.OrdinalIgnoreCase);
         public string StatePath => Path.Combine(_root, "state.json");
         public ContextMenuStateStore Store { get; }
         public ContextMenuRegistryCatalog Catalog { get; }
+        public RegistryBackupService BackupService { get; }
         public BackendUserContext Context { get; } = new(WindowsIdentity.GetCurrent().User!.Value, Environment.UserName,
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), null);
 
         public Fixture()
         {
-            Directory.CreateDirectory(Path.Combine(_root, "backups"));
+            Directory.CreateDirectory(_root);
             var logger = new FileLogger(Path.Combine(_root, "backend.log"));
-            Store = new ContextMenuStateStore(StatePath, logger);
-            Catalog = new ContextMenuRegistryCatalog(logger, Store, new RegistryBackupService(Path.Combine(_root, "backups"), logger),
+            var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
+            Store = new ContextMenuStateStore(StatePath, logger, identityProvider);
+            BackupService = new RegistryBackupService(Path.Combine(_root, "backups"), logger, identityProvider);
+            Catalog = new ContextMenuRegistryCatalog(logger, Store, BackupService,
                 new BackendProtectionSettingsStore(Path.Combine(_root, "protection.json"), logger));
         }
 
         public PersistedContextMenuState Deleted(string name, ContextMenuCategory category = ContextMenuCategory.File)
         {
             var source = category == ContextMenuCategory.Folder ? @"Folder\shell" : @"*\shell";
-            var backup = Path.Combine(_root, "backups", name + ".reg");
+            var backup = Path.Combine(BackupService.BackupDirectory, Guid.NewGuid().ToString("N") + "-" + name + ".reg");
             File.WriteAllText(backup, "Windows Registry Editor Version 5.00");
+            _createdBackups.Add(backup);
             return new PersistedContextMenuState { Id = source + "|" + name, Category = category,
                 EntryKind = ContextMenuEntryKind.ShellVerb, KeyName = name, DisplayName = name, SourceRootPath = source,
                 RegistryPath = source + "\\" + name,
@@ -133,6 +138,13 @@ public sealed class DeletedItemsPurgeTests
                 IsDeleted = true, BackupFilePath = backup, DeletedAtUtc = DateTimeOffset.UtcNow };
         }
 
-        public void Dispose() => Directory.Delete(_root, recursive: true);
+        public void Dispose()
+        {
+            foreach (var backup in _createdBackups)
+            {
+                if (File.Exists(backup)) File.Delete(backup);
+            }
+            Directory.Delete(_root, recursive: true);
+        }
     }
 }

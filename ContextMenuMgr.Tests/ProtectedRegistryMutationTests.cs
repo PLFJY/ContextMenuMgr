@@ -28,7 +28,8 @@ public sealed class ProtectedRegistryMutationTests
         {
             using (var command = fixture.CreateSubKey("command")) command.SetValue(null, "fixture.exe %1");
             var logger = new FileLogger(Path.Combine(root, "backend.log"));
-            var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger);
+            var store = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             var catalog = new ContextMenuRegistryCatalog(logger, store,
                 new RegistryBackupService(Path.Combine(root, "backups"), logger),
                 new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger));

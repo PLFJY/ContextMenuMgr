@@ -7,8 +7,15 @@ namespace ContextMenuMgr.Tests;
 
 // Permanent: late responses, authority after uncertain writes and restart intent.
 // Mock transport verifies frontend coordination, never real Explorer behavior.
+#if CONTEXTMENUMGR_IN_PROCESS
+[Collection("In-process bootstrap identity")]
+public sealed class Win11ClassicContextMenuFrontendTests : IClassFixture<InProcessBootstrapTestContext>
+{
+    public Win11ClassicContextMenuFrontendTests(InProcessBootstrapTestContext _) { }
+#else
 public sealed class Win11ClassicContextMenuFrontendTests
 {
+#endif
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

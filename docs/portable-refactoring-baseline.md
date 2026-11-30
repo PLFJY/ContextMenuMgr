@@ -475,3 +475,26 @@ G5.1 保持 12 个 Release EXE 的矩阵与命名。修改后的 `.\build.ps1 -C
 当前 x64 SC EXE 被复制并以 `arbitrary-menu-test.exe` 名称启动，Session 1 窗口可响应，应用本地 `Data` 和 x86/x64 ProbeHost 均已生成；测试结束后通过 elevated `WM_CLOSE` 正常退出，Service 保持 Stopped。维护者此前已报告普通菜单切换和编辑控件可用；该 UI 观察不代表真实菜单变更与读回验收。官方历史 ZIP 下载因 Schannel TLS 握手失败（curl exit 35）没有完成，且 SC elevation 下的 `%TEMP%\.net` 提取目录 ACL/所有权未核验。
 
 G6 仍需真实公开 ZIP→Portable EXE Scoop 升级、SC 无 Desktop Runtime 启动和提权 native extraction ACL、实际菜单 mutation/read-back/restore、跨账户 UAC、Classes 物理优先级、Explorer restart、额外第三方 COM、真实 Installer 安装/升级和没有旧 Service 时的 fresh startup。未执行 Release workflow；没有创建 Release、推送 Scoop、提交 winget PR 或同步远程 GitCode Release。
+
+## G6 当前验证状态（尚未完成）
+
+G6 在当前源码完成两种 `BackendHostingMode` 的完整 Debug 套件：
+
+本轮环境为 Windows x64，默认 .NET SDK `11.0.100`；测试目标 `net10.0-windows10.0.17763.0`，运行日志报告 .NET runtime `10.0.15`。这与 G5 记录的 SDK `10.0.303` 不同，完整 Release 矩阵仍需在最终接受环境中重跑。
+
+| 配置 | 命令 | 通过 | 跳过 | 失败 | TRX |
+| --- | --- | ---: | ---: | ---: | --- |
+| Service | `dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:BackendHostingMode=Service --logger "console;verbosity=minimal" --logger "trx;LogFileName=g6-final-service-after-verifier-tests.trx" --results-directory .\artifacts\g6-verification\tests\service-final-after-verifier-tests` | 599 | 4 | 0 | `artifacts/g6-verification/tests/service-final-after-verifier-tests/g6-final-service-after-verifier-tests.trx` |
+| InProcess | `dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:BackendHostingMode=InProcess --logger "console;verbosity=minimal" --logger "trx;LogFileName=g6-final-inprocess-after-state-path.trx" --results-directory .\artifacts\g6-verification\tests\inprocess-final-after-state-path` | 651 | 4 | 0 | `artifacts/g6-verification/tests/inprocess-final-after-state-path/g6-final-inprocess-after-state-path.trx` |
+
+两种配置相同的 4 个 skip 已保留：`ProtectedFallback_PreservesSecurityAndRollbackProvenance` 要求明确启动的一次性 LocalSystem testhost；`ConcurrentAndFailedScopes_LeaveProcessAndCallerTokensUntouched` 要求带 ownership/restore 权限的 disposable elevated testhost；`PendingReviews_UserAndMachineRegistrationsWithSameNameStaySeparate` 要求 disposable elevated testhost 与唯一 HKLM Applications 项；`IsolatedTokenWorker` 由 `TokenFailures_AreIsolatedAndAttributed` 在子 testhost 调用。测试框架不会自动提权，也不会触碰已安装 Service。当前环境没有运行这些隔离特权场景。
+
+InProcess 起始套件为 557 通过、90 失败、4 跳过、651 总计。90 个原失败 identity 均逐项保留并复跑通过；主要修正是测试 fixture 按生产契约提供真实当前账户 SID 对应的 host identity，并为仅构造 SID-scoped 前端队列的测试初始化 context snapshot。没有删除用例、弱化断言或把失败改成 skip。最终 InProcess 总数为 655，其中比起始套件增加 3 个 verifier 安全边界用例和 1 个 state 隔离路径回归用例。Service 最终总数为 603，比其起始套件增加 3 个 verifier 用例。完整 failure identity、原因、fixture 修正和结果见忽略证据 `artifacts/g6-verification/tests/inprocess-historical-failure-accounting.csv` 与 `inprocess-failure-comparison.json`。相关生产修正还限制了被信任 host identity 拒绝的旧 state quarantine 路径片段，避免无效文件名字符使隔离失败；state schema 和 identity fingerprint 未改变，说明见[状态与监控](state-and-monitoring.md)。
+
+便携构件验证器在 Service 与 InProcess 各运行 28 个测试，均为 28 通过、0 跳过、0 失败；完整 TRX 在 `artifacts/g6-verification/tests/portable-verifier-service/` 和 `portable-verifier-inprocess/`。测试覆盖超限 entry、超过声明大小的压缩输出、重叠/越界 payload range。验证器现在限制 PE/bundle entry/managed data 尺寸并有界解压；PowerShell wrapper 只读取管理员 manifest 并输出结构化 inventory，不再恢复 ILSpy 或重复解析 bundle。共享 verifier 构建通过 SHA-256 输入指纹和跨进程文件锁避免并行目标竞态，细节见[构建与发布](build-and-release.md)。
+
+代表性 x64 Portable Release 目标通过两个独立 PowerShell 进程并行运行 `Build-Target.ps1`，共同使用 verifier 输出目录的文件锁，SC/FD 均退出码 0；完整 12 目标 Release 矩阵尚未运行。SC 文件 `ContextMenuMgrPlus-1.8.1-x64-self-contained-portable.exe` 为 73,024,394 bytes，SHA-256 `9DE627E230BF9FAF20FF46B0B8E0A716060616F2707E988EB190173E07A51900`；结构化清单为 264 entries、PE `0x8664`，ProbeHost 集合为 x86 `0x014C` 与 x64 `0x8664`。FD 文件 `ContextMenuMgrPlus-1.8.1-x64-framework-dependent-portable.exe` 为 36,507,111 bytes，SHA-256 `A11ABAE4985DC049C7E6EA6E1D509414D86D419F480604944AA465E2F5BE6558`；清单为 16 entries、PE `0x8664`，包含同一正确 ProbeHost 架构集合。EXE 与 inventory 位于忽略目录 `artifacts/g6-verification/build/{dist,publish}/`。两个完整目标日志各有 72 条 compiler/analyzer warning：CS0219 2、CS0414 2、CsWinRT1032 38、MVVMTK0045 30；逐目标汇总在忽略证据 `artifacts/g6-verification/build/warning-inventory.csv`，ProbeHost 两个架构的 native build 均为 0 warning、0 error。G6 警告清理未完成。
+
+Windows 原生抽取安全仍是发布阻断项。维护者提供的 Sandbox 当前 `EnableLUA=0`，Sandbox Explorer 和进程均处于高完整性；Portable 因 UAC 设置拒绝启动，所以没有托管启动、菜单操作、ProbeHost 执行或 `%TEMP%\\.net` ACL/所有权检查。该运行只能说明环境不满足测试前置条件，不能证明 SC 提权抽取安全或不安全。没有修改主机 UAC、TEMP、服务或注册表保护设置。须在启用 UAC 的隔离 Windows 环境检查同账户中完整性提升、跨账户 UAC、干净与复用缓存、alternate TEMP、`DOTNET_BUNDLE_EXTRACT_BASE_DIR`、目录 ACL/所有者/有效写权限及 reparse-point 条件；在完成前不得宣称通过或发布。
+
+其余仍需维护者在 Windows 上手动完成，逐步清单与当前 x64 EXE hash 位于忽略文件 `artifacts/g6-verification/manual-acceptance-checklist.md`：对最终 x64 SC/FD EXE 验证实际菜单变更、物理读回、刷新/重启持久性与恢复；跨账户 UAC 下原交互 SID、HKU Classes 物理优先级和用户文件路径；Explorer 重启与 ProbeHost 第三方 COM；服务确认停止/取消分支；以及真实 Installer 安装/升级和 Scoop 对固定公开旧 ZIP 的升级。不得把 UI 控件可用、构建、单元测试或 Sandbox 未启动当作这些端到端验收。当前尚未执行 12 项 Release 矩阵、警告清理、CI 或外部发布验证；G6 状态为未完成，当前版本不可宣称 release-ready。

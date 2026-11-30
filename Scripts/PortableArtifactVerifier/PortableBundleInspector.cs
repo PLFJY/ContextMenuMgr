@@ -59,6 +59,10 @@ public static class PortableBundleInspector
     ];
 
     private const int MaximumBundleEntries = 100_000;
+    private const long MaximumExecutableBytes = 512L * 1024 * 1024;
+    private const long MaximumBundleEntryBytes = 256L * 1024 * 1024;
+    private const long MaximumManagedEntriesBytes = 512L * 1024 * 1024;
+    private const int MaximumEmbeddedResourceBytes = 128 * 1024 * 1024;
     private static readonly HashSet<string> ProductAssemblies = new(StringComparer.OrdinalIgnoreCase)
     {
         "ContextMenuManagerPlus.Portable.dll",
@@ -93,6 +97,9 @@ public static class PortableBundleInspector
         var publishRoot = Path.GetFullPath(publishDirectory);
         if (!File.Exists(exe)) throw new FileNotFoundException("Portable executable was not found.", exe);
         if (!Directory.Exists(publishRoot)) throw new DirectoryNotFoundException(publishRoot);
+        var executableLength = new FileInfo(exe).Length;
+        if (executableLength <= 0 || executableLength > MaximumExecutableBytes)
+            throw new InvalidDataException($"Portable executable length {executableLength} is outside the supported inspection limit.");
 
         var publishedFiles = Directory.EnumerateFiles(publishRoot, "*", SearchOption.AllDirectories)
             .Select(Path.GetFullPath).ToArray();
@@ -132,8 +139,12 @@ public static class PortableBundleInspector
         var inputRoot = string.IsNullOrWhiteSpace(unbundledInputDirectory) ? null : Path.GetFullPath(unbundledInputDirectory);
         var managed = new List<ManagedAssemblyObservation>();
         var assemblyBytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        long totalManagedBytes = 0;
         foreach (var entry in entries.Where(x => GetEntryType(x.Type) == 1 && x.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
         {
+            if (entry.Size > MaximumManagedEntriesBytes - totalManagedBytes)
+                throw new InvalidDataException($"Managed bundle entries exceed the supported total inspection limit of {MaximumManagedEntriesBytes} bytes.");
+            totalManagedBytes += entry.Size;
             var bytes = ReadEntry(fileBytes, entry);
             assemblyBytes.Add(entry.Path, bytes);
             var product = ProductAssemblies.Contains(Path.GetFileName(entry.Path));
@@ -213,7 +224,7 @@ public static class PortableBundleInspector
             if (!paths.Add(normalized)) throw new InvalidDataException($"Bundle contains duplicate entry path '{normalized}'.");
             var type = GetEntryType(entry.Type);
             if (type == 0) throw new InvalidDataException($"Bundle contains an unclassified entry '{entry.Path}'.");
-            if (entry.Size <= 0 || entry.Offset < 0 || entry.CompressedSize < 0)
+            if (entry.Size <= 0 || entry.Size > MaximumBundleEntryBytes || entry.Offset < 0 || entry.CompressedSize < 0)
                 throw new InvalidDataException($"Bundle entry '{entry.Path}' has invalid bounds.");
             var storedSize = entry.CompressedSize == 0 ? entry.Size : entry.CompressedSize;
             if (entry.Offset > fileLength || storedSize > fileLength - entry.Offset || entry.Offset + storedSize > headerOffset)
@@ -334,7 +345,7 @@ public static class PortableBundleInspector
             var count = reader.ReadInt32();
             if (count < 1 || count > MaximumBundleEntries || count > stream.Length - stream.Position)
                 throw new InvalidDataException($"Bundle manifest has invalid entry count {count}.");
-            var bundleId = reader.ReadString();
+            var bundleId = ReadBoundedString(reader, 128, "Bundle ID");
             if (string.IsNullOrWhiteSpace(bundleId) || bundleId.Length > 128) throw new InvalidDataException("Bundle ID is invalid.");
             if (major >= 2)
             {
@@ -351,7 +362,7 @@ public static class PortableBundleInspector
                 var compressedSize = major >= 6 ? reader.ReadInt64() : 0;
                 var type = reader.ReadByte();
                 if (type > 5) throw new InvalidDataException($"Bundle entry {i} has unknown type {type}.");
-                var path = reader.ReadString();
+                var path = ReadBoundedString(reader, 16 * 1024, "Bundle entry path");
                 var normalizedPath = NormalizeEntryPath(path);
                 entries.Add(new BundleEntry(normalizedPath, EntryTypeName(type), offset, size, compressedSize));
             }
@@ -366,6 +377,20 @@ public static class PortableBundleInspector
         {
             throw new InvalidDataException("Bundle manifest contains invalid UTF-8.", ex);
         }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException("Bundle manifest contains an invalid length-prefixed string.", ex);
+        }
+    }
+
+    private static string ReadBoundedString(BinaryReader reader, int maximumByteLength, string description)
+    {
+        var length = reader.Read7BitEncodedInt();
+        if (length < 0 || length > maximumByteLength || length > reader.BaseStream.Length - reader.BaseStream.Position)
+            throw new InvalidDataException($"{description} length is outside the supported bundle manifest limit.");
+        var bytes = reader.ReadBytes(length);
+        if (bytes.Length != length) throw new EndOfStreamException();
+        return new UTF8Encoding(false, true).GetString(bytes);
     }
 
     private static int FindBundleFooter(byte[] bytes)
@@ -382,8 +407,11 @@ public static class PortableBundleInspector
 
     private static byte[] ReadEntry(byte[] bundle, BundleEntry entry)
     {
+        if (entry.Size <= 0 || entry.Size > MaximumBundleEntryBytes)
+            throw new InvalidDataException($"Bundle entry '{entry.Path}' exceeds the supported inspection size.");
         var size = entry.CompressedSize == 0 ? entry.Size : entry.CompressedSize;
-        if (size > int.MaxValue || entry.Size > int.MaxValue) throw new InvalidDataException($"Bundle entry '{entry.Path}' exceeds supported inspection size.");
+        if (size > int.MaxValue || size > bundle.LongLength || entry.Offset < 0 || entry.Offset > bundle.LongLength - size)
+            throw new InvalidDataException($"Bundle entry '{entry.Path}' has an invalid payload range.");
         using var input = new MemoryStream(bundle, checked((int)entry.Offset), checked((int)size), writable: false);
         if (entry.CompressedSize == 0)
         {
@@ -393,10 +421,18 @@ public static class PortableBundleInspector
         }
 
         using var deflate = new DeflateStream(input, CompressionMode.Decompress, leaveOpen: false);
-        using var output = new MemoryStream(checked((int)entry.Size));
-        deflate.CopyTo(output);
-        if (output.Length != entry.Size) throw new InvalidDataException($"Compressed bundle entry '{entry.Path}' has unexpected uncompressed size {output.Length}; manifest says {entry.Size}.");
-        return output.ToArray();
+        var expectedLength = checked((int)entry.Size);
+        var output = new byte[expectedLength];
+        var written = 0;
+        while (written < expectedLength)
+        {
+            var read = deflate.Read(output, written, expectedLength - written);
+            if (read == 0) break;
+            written += read;
+        }
+        if (written != expectedLength || deflate.ReadByte() != -1)
+            throw new InvalidDataException($"Compressed bundle entry '{entry.Path}' does not expand to its declared size of {entry.Size} bytes.");
+        return output;
     }
 
     public static IReadOnlyList<DebugDirectoryObservation> InspectManagedAssemblyDebugDirectory(byte[] bytes, string path)
@@ -480,7 +516,8 @@ public static class PortableBundleInspector
         var all = block.GetContent();
         if (offset > all.Length - sizeof(int)) throw new InvalidDataException("Managed resource offset is outside its resource directory.");
         var length = BinaryPrimitives.ReadInt32LittleEndian(all.AsSpan(checked((int)offset), sizeof(int)));
-        if (length <= 0 || length > all.Length - offset - sizeof(int)) throw new InvalidDataException("Managed resource has an invalid length prefix.");
+        if (length <= 0 || length > MaximumEmbeddedResourceBytes || length > all.Length - offset - sizeof(int))
+            throw new InvalidDataException("Managed resource has an invalid or unsupported length prefix.");
         return all.AsSpan(checked((int)offset + sizeof(int)), length).ToArray();
     }
 

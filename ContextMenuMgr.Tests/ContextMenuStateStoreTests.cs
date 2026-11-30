@@ -8,6 +8,37 @@ namespace ContextMenuMgr.Tests;
 
 public sealed class ContextMenuStateStoreTests
 {
+#if CONTEXTMENUMGR_IN_PROCESS
+    [Fact]
+    public async Task LoadAsync_ForeignStateWithoutFingerprint_QuarantinesWithSafeDirectoryName()
+    {
+        using var fixture = new StateStoreFixture();
+        var logger = new FileLogger(Path.Combine(fixture.RootDirectory, "backend.log"));
+        var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger)!;
+        var currentIdentity = identityProvider.GetCurrent();
+        Assert.True(currentIdentity.IsTrusted);
+
+        var store = new ContextMenuStateStore(fixture.StatePath, logger, identityProvider,
+            quarantineDirectory: fixture.QuarantineDirectory);
+        await store.SaveAsync(CreateStates("foreign host", false), default);
+
+        var envelope = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(fixture.StatePath))!.AsObject();
+        envelope["hostIdentity"] = null;
+        await File.WriteAllTextAsync(fixture.StatePath, envelope.ToJsonString());
+
+        var loaded = await store.LoadAsync(default);
+
+        Assert.Empty(loaded);
+        var quarantineDirectory = Assert.Single(Directory.EnumerateDirectories(fixture.QuarantineDirectory));
+        var directoryName = Path.GetFileName(quarantineDirectory);
+        Assert.Contains("missing", directoryName, StringComparison.OrdinalIgnoreCase);
+        Assert.False(directoryName.Contains('<') || directoryName.Contains('>'));
+        Assert.True(File.Exists(Path.Combine(quarantineDirectory, Path.GetFileName(fixture.StatePath))));
+        Assert.Equal(currentIdentity.Fingerprint,
+            System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(fixture.StatePath))!["hostIdentity"]!["fingerprint"]!.GetValue<string>());
+    }
+#endif
+
     // Permanent: schema-3 review/rule data from released builds has no new generation or journal fields.
     [Fact]
     public async Task OpenWithReleasedSchema3_PreservesReviewsRulesAndClassicStateWhenNewFieldsAreAbsent()
@@ -260,9 +291,22 @@ public sealed class ContextMenuStateStoreTests
         using var fixture = new StateStoreFixture();
         const string physicalPath = @"HKEY_LOCAL_MACHINE\Software\Classes\G0.File\shell\removed";
         const string backupPath = @"C:\Synthetic\Data\DeletedBackups\removed.reg";
-        await File.WriteAllTextAsync(fixture.StatePath, """
+        var logger = new FileLogger(Path.Combine(fixture.RootDirectory, "backend.log"));
+        var identityProvider = TestHostIdentityProvider.CreateForCurrentUser(logger);
+        var identity = identityProvider?.GetCurrent();
+        var hostIdentityJson = identity?.IsTrusted == true
+            ? JsonSerializer.Serialize(new
+            {
+                kind = identity.Kind,
+                fingerprint = identity.Fingerprint,
+                createdAtUtc = identity.CreatedAtUtc,
+                schemaVersion = identity.SchemaVersion
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            : "null";
+        await File.WriteAllTextAsync(fixture.StatePath, $$"""
             {
               "schemaVersion": 2,
+              "hostIdentity": {{hostIdentityJson}},
               "states": {
                 "disabled": { "id": "disabled", "desiredEnabled": false, "observedEnabled": true },
                 "removed": {
@@ -277,7 +321,9 @@ public sealed class ContextMenuStateStoreTests
             """);
 
         const string sid = "S-1-5-21-1-2-3-1001";
-        await fixture.CreateStore().WithOpenWithAsync(state =>
+        var store = new ContextMenuStateStore(fixture.StatePath, logger, identityProvider,
+            quarantineDirectory: fixture.QuarantineDirectory);
+        await store.WithOpenWithAsync(state =>
         {
             state.Users[sid] = new();
             return true;
@@ -481,7 +527,11 @@ public sealed class ContextMenuStateStoreTests
         public string QuarantineDirectory => Path.Combine(RootDirectory, "Quarantine");
 
         public ContextMenuStateStore CreateStore(string? path = null)
-            => new(path ?? StatePath, quarantineDirectory: QuarantineDirectory);
+        {
+            var logger = new FileLogger(Path.Combine(RootDirectory, "backend.log"));
+            return new ContextMenuStateStore(path ?? StatePath, logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger), quarantineDirectory: QuarantineDirectory);
+        }
 
         public void Dispose()
         {

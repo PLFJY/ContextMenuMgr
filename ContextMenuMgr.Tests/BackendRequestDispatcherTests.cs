@@ -16,7 +16,8 @@ public sealed class BackendRequestDispatcherTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         _logger = new FileLogger(Path.Combine(_root, "backend.log"));
-        _state = new ContextMenuStateStore(Path.Combine(_root, "state.json"), quarantineDirectory: Path.Combine(_root, "Quarantine"));
+        _state = new ContextMenuStateStore(Path.Combine(_root, "state.json"), _logger,
+            TestHostIdentityProvider.CreateForCurrentUser(_logger), quarantineDirectory: Path.Combine(_root, "Quarantine"));
         var core = new BackendCore(_logger, _state, new RegistryBackupService(Path.Combine(_root, "DeletedBackups")),
             new BackendProtectionSettingsStore(Path.Combine(_root, "protection.json")), FrontendUserClassesRoot.TryOpen,
             new BackendUserContextResolver(_logger).ResolveLoggedInUsers);

@@ -319,7 +319,8 @@ public sealed class RecycleBinPinToStartTests
         {
             Directory.CreateDirectory(_root);
             var logger = new FileLogger(Path.Combine(_root, "log.txt"));
-            Store = new ContextMenuStateStore(Path.Combine(_root, "state.json"), logger);
+            Store = new ContextMenuStateStore(Path.Combine(_root, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger));
             Catalog = new ContextMenuRegistryCatalog(logger, Store,
                 new RegistryBackupService(Path.Combine(_root, "backups"), logger),
                 new BackendProtectionSettingsStore(Path.Combine(_root, "protection.json"), logger),

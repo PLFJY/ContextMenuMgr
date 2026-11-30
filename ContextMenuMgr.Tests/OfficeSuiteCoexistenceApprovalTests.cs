@@ -16,7 +16,8 @@ public sealed class OfficeSuiteCoexistenceApprovalTests
         try
         {
             var logger = new FileLogger(Path.Combine(directory, "backend.log"));
-            var stateStore = new ContextMenuStateStore(Path.Combine(directory, "state.json"), logger, quarantineDirectory: Path.Combine(directory, "quarantine"));
+            var stateStore = new ContextMenuStateStore(Path.Combine(directory, "state.json"), logger,
+                TestHostIdentityProvider.CreateForCurrentUser(logger), quarantineDirectory: Path.Combine(directory, "quarantine"));
             var states = new Dictionary<string, PersistedContextMenuState>
             {
                 [ContextMenuRegistryCatalog.WpsOfficeDocumentIconSyntheticId] = new()
