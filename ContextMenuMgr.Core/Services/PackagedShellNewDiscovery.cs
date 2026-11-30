@@ -13,6 +13,7 @@ internal static class PackagedShellNewDiscovery
 {
     internal const string ProviderType = "PackagedShellNew";
 
+#pragma warning disable CA1416 // The product minimum is Windows 10.0.17763.0; CsWinRT metadata reports the API's earlier Windows floor.
     public static IReadOnlyList<PackagedShellNewDeclaration> FindForUser(string userSid, FileLogger logger, CancellationToken cancellationToken = default)
     {
         var declarations = new List<PackagedShellNewDeclaration>();
@@ -69,6 +70,7 @@ internal static class PackagedShellNewDiscovery
             .ThenBy(static item => item.ApplicationId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+#pragma warning restore CA1416
 
     internal static IReadOnlyList<PackagedShellNewDeclaration> ParseManifest(
         string manifestXml,

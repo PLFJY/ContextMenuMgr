@@ -156,6 +156,7 @@ internal static class OpenWithSourceInspection
             });
         }
 
+#pragma warning disable CA1416 // The product minimum is Windows 10.0.17763.0; CsWinRT metadata reports the API's earlier Windows floor.
         try
         {
             var count = 0;
@@ -187,6 +188,7 @@ internal static class OpenWithSourceInspection
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { Diagnostic("OpenWithInspectionIncomplete"); }
+#pragma warning restore CA1416
 
         return new(extension, found.GroupBy(x => x.Identifier, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)

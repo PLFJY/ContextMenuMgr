@@ -61,7 +61,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="compile;runtime">
+      <IncludeAssets>build;buildtransitive;analyzers</IncludeAssets>
+    </PackageReference>
+    <Reference Include="CommunityToolkit.Mvvm">
+      <HintPath>$(PkgCommunityToolkit_Mvvm)\lib\net8.0\CommunityToolkit.Mvvm.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.347">
       <PrivateAssets>all</PrivateAssets>
@@ -73,7 +79,7 @@
     <ProjectReference Include="..\ContextMenuMgr.Contracts\ContextMenuMgr.Contracts.csproj" />
     <ProjectReference Include="..\ContextMenuMgr.Backend\ContextMenuMgr.Backend.csproj" ReferenceOutputAssembly="false" Condition="'$(BackendHostingMode)' == 'Service'" />
     <ProjectReference Include="..\ContextMenuMgr.TrayHost\ContextMenuMgr.TrayHost.csproj" ReferenceOutputAssembly="false" Condition="'$(BackendHostingMode)' == 'Service'" />
-    <ProjectReference Include="..\ContextMenuMgr.Core\ContextMenuMgr.Core.csproj" Condition="'$(BackendHostingMode)' == 'InProcess'" />
+    <ProjectReference Include="..\ContextMenuMgr.Core\ContextMenuMgr.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

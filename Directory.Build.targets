@@ -1,4 +1,49 @@
 <Project>
+  <!--
+    CsWinRT 2.3.1 emits metadata-interop nullable diagnostics for the selected
+    17763 WinMD inputs. This task is limited to Core's generated files and the
+    exact warning IDs captured from the clean feasibility build; handwritten
+    source and other projects keep their normal diagnostics.
+  -->
+  <UsingTask TaskName="PrepareCsWinRTGeneratedSources"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const string oldHeader = "#nullable disable\n#pragma warning disable CS0618, CS9191\n";
+        const string newHeader = "#nullable disable\n#pragma warning disable CS0618, CS8600, CS8601, CS8602, CS8603, CS8604, CS8605, CS8610, CS8615, CS8618, CS8619, CS8622, CS8625, CS8629, CS8714, CS8765, CS8767, CS8769, CS9191\n";
+        foreach (var file in Files)
+        {
+            var path = file.GetMetadata("FullPath");
+            var source = File.ReadAllText(path);
+            if (source.StartsWith(oldHeader, StringComparison.Ordinal))
+            {
+                source = source.Substring(oldHeader.Length);
+            }
+
+            if (!source.StartsWith(newHeader, StringComparison.Ordinal))
+            {
+                File.WriteAllText(path, newHeader + source, new UTF8Encoding(false));
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PrepareCoreCsWinRTGeneratedSources"
+          AfterTargets="CsWinRTIncludeProjection"
+          Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Core'">
+    <ItemGroup>
+      <_CsWinRTGeneratedSource Include="$(CsWinRTGeneratedFilesDir)*.cs" />
+    </ItemGroup>
+    <PrepareCsWinRTGeneratedSources Files="@(_CsWinRTGeneratedSource)" />
+  </Target>
+
   <Target Name="ValidateBackendHostingMode" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(BackendHostingMode)' != 'Service' and '$(BackendHostingMode)' != 'InProcess'"
            Text="BackendHostingMode must be Service or InProcess. Received '$(BackendHostingMode)'." />

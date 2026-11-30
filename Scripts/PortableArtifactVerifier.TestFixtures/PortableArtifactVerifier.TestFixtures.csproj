@@ -6,4 +6,10 @@
     <DebugType>embedded</DebugType>
     <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ProjectionSdk\**\*.cs;**\bin\**\*.cs;**\obj\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="ProjectionSdk\Microsoft.Windows.SDK.NET.csproj" Private="false" />
+  </ItemGroup>
 </Project>

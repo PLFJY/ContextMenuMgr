@@ -4,7 +4,7 @@ using System.Xml.Linq;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
 using ContextMenuMgr.Contracts;
-using Windows.Management.Deployment;
+using ContextMenuMgr.Core.Services;
 
 namespace ContextMenuMgr.Frontend.Services;
 
@@ -228,20 +228,21 @@ public sealed class Windows11ContextMenuService : IDisposable
     {
         try
         {
-            var installed = new PackageManager().FindPackageForUser(string.Empty, package.FullName);
-            if (installed is null) return null;
-            var apps = await installed.GetAppListEntriesAsync();
-            // The UI controls the whole package. Prefer its named application,
-            // then a stable representative when the package exposes several apps.
-            var app = apps.OrderByDescending(entry => string.Equals(entry.DisplayInfo.DisplayName,
-                    package.DisplayName, StringComparison.CurrentCultureIgnoreCase))
-                .ThenBy(entry => entry.AppUserModelId, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-            var icon = TryReadAppIcon(installed, app?.AppUserModelId);
-            if (icon is not null) return icon;
-            if (app is null) return null;
-            using var logo = await app.DisplayInfo.GetLogo(new Windows.Foundation.Size(48, 48)).OpenReadAsync();
-            using var fs = logo.AsStreamForRead();
-            return DecodeLogo(fs);
+            ImageSource? manifestLogo = null;
+            var logoBytes = await WindowsPackageInterop.ReadPackageAppLogoAsync(
+                package.FullName,
+                package.DisplayName,
+                (installPath, appUserModelId) =>
+                {
+                    manifestLogo = TryReadAppIcon(installPath, appUserModelId);
+                    return manifestLogo is not null;
+                },
+                ex => FrontendDebugLog.Warning(nameof(Windows11ContextMenuService),
+                    $"Package app-list icon unavailable: Package={package.FullName}, HResult=0x{ex.HResult:X8}."));
+            if (manifestLogo is not null) return manifestLogo;
+            if (logoBytes is null) return null;
+            using var stream = new MemoryStream(logoBytes);
+            return DecodeLogo(stream);
         }
         catch (Exception ex)
         {
@@ -251,42 +252,32 @@ public sealed class Windows11ContextMenuService : IDisposable
         }
     }
 
-    private static ImageSource? TryReadAppIcon(Windows.ApplicationModel.Package package, string? appUserModelId)
+    private static ImageSource? TryReadAppIcon(string installPath, string? appUserModelId)
     {
-        try
+        var root = Path.GetFullPath(installPath) + Path.DirectorySeparatorChar;
+        var manifest = XDocument.Load(Path.Combine(root, "AppxManifest.xml"));
+        var appId = appUserModelId?.Split('!').Last();
+        var app = manifest.Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Applications")?
+            .Elements().Where(element => element.Name.LocalName == "Application")
+            .OrderBy(element => (string?)element.Attribute("Id"), StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(element => appId is null || (string?)element.Attribute("Id") == appId);
+        var logo = app?.Elements().FirstOrDefault(element => element.Name.LocalName == "VisualElements")?
+            .Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Square44x44Logo")?.Value;
+        if (string.IsNullOrWhiteSpace(logo)) return null;
+        var path = Path.GetFullPath(Path.Combine(root, logo));
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+        var stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
+        var extension = Path.GetExtension(path);
+        // Prefer app-list assets without tile padding. Windows resolves the other layouts.
+        foreach (var size in new[] { 48, 64, 96, 256, 32, 24, 20, 16 })
+        foreach (var form in new[] { "_altform-unplated", "" })
         {
-            var root = Path.GetFullPath(package.InstalledLocation.Path) + Path.DirectorySeparatorChar;
-            var manifest = XDocument.Load(Path.Combine(root, "AppxManifest.xml"));
-            var appId = appUserModelId?.Split('!').Last();
-            var app = manifest.Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "Applications")?
-                .Elements().Where(element => element.Name.LocalName == "Application")
-                .OrderBy(element => (string?)element.Attribute("Id"), StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault(element => appId is null || (string?)element.Attribute("Id") == appId);
-            var logo = app?.Elements().FirstOrDefault(element => element.Name.LocalName == "VisualElements")?
-                .Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "Square44x44Logo")?.Value;
-            if (string.IsNullOrWhiteSpace(logo)) return null;
-            var path = Path.GetFullPath(Path.Combine(root, logo));
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
-            var stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
-            var extension = Path.GetExtension(path);
-            // Use app-list assets without tile padding when the package supplies
-            // them; let Windows resolve other resource layouts through GetLogo.
-            foreach (var size in new[] { 48, 64, 96, 256, 32, 24, 20, 16 })
-            foreach (var form in new[] { "_altform-unplated", "" })
-            {
-                var candidate = $"{stem}.targetsize-{size}{form}{extension}";
-                if (!File.Exists(candidate)) continue;
-                using var stream = File.OpenRead(candidate);
-                return DecodeLogo(stream);
-            }
-            return null;
+            var candidate = $"{stem}.targetsize-{size}{form}{extension}";
+            if (!File.Exists(candidate)) continue;
+            using var stream = File.OpenRead(candidate);
+            return DecodeLogo(stream);
         }
-        catch (Exception ex)
-        {
-            FrontendDebugLog.Warning(nameof(Windows11ContextMenuService),
-                $"Package app-list icon unavailable: Package={package.Id.FullName}, HResult=0x{ex.HResult:X8}.");
-            return null;
-        }
+        return null;
     }
 
     private static ImageSource DecodeLogo(Stream stream)
@@ -408,34 +399,29 @@ public sealed class Windows11ContextMenuService : IDisposable
             // Localized package resources can be unavailable to LocalSystem. Read
             // display-only metadata as the frontend user, never as another SID.
             var definitions = entries.Select(CreateDefinition).ToArray();
-            PackageManager? manager = null;
-            foreach (var group in definitions
-                         .Where(item => item.SourceKind == Windows11ContextMenuSourceKind.PackagedCom)
-                         .GroupBy(item => item.Package.FullName, StringComparer.OrdinalIgnoreCase))
+            var groups = definitions
+                .Where(item => item.SourceKind == Windows11ContextMenuSourceKind.PackagedCom)
+                .GroupBy(item => item.Package.FullName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var displayNames = WindowsPackageInterop.ReadCurrentUserDisplayNames(
+                groups.Select(static group => group.Key), cancellationToken);
+            foreach (var group in groups)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    manager ??= new PackageManager();
-                    var package = manager.FindPackageForUser(string.Empty, group.Key);
-                    if (package is null) continue;
-                    var displayName = package.DisplayName;
-                    if (string.IsNullOrWhiteSpace(displayName)
-                        || displayName.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(displayName, package.Id.Name, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(displayName, group.Key, StringComparison.OrdinalIgnoreCase)) continue;
-                    foreach (var definition in group)
-                    {
-                        var index = Array.IndexOf(definitions, definition);
-                        definitions[index] = definition with { Package = definition.Package with { DisplayName = displayName } };
-                    }
-                }
-                catch (Exception ex)
+                if (!displayNames.TryGetValue(group.Key, out var result)) continue;
+                if (result.Failure is { } ex)
                 {
                     // A presentation failure must not hide declarations or alter
                     // discovery completeness / authoritative switch state.
                     FrontendDebugLog.Warning(nameof(Windows11ContextMenuService),
                         $"Package display name unavailable: Package={group.Key}, HResult=0x{ex.HResult:X8}.");
+                    continue;
+                }
+                if (result.DisplayName is not { } displayName) continue;
+                foreach (var definition in group)
+                {
+                    var index = Array.IndexOf(definitions, definition);
+                    definitions[index] = definition with { Package = definition.Package with { DisplayName = displayName } };
                 }
             }
             return definitions;

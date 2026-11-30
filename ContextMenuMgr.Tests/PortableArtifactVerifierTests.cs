@@ -55,6 +55,35 @@ public sealed class PortableArtifactVerifierTests
     }
 
     [Theory]
+    [InlineData("Microsoft.Windows.SDK.NET.dll")]
+    [InlineData("WinRT.Runtime.dll")]
+    public void RejectsStandaloneWinRtProjectionPayloads(string name)
+    {
+        var entries = RequiredEntries("framework-dependent");
+        entries.Add(new BundleEntry(name, "Assembly", 50, 1, 0));
+
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateBundleEntries(
+            entries, "win-x64", "framework-dependent"));
+    }
+
+    [Fact]
+    public void RejectsManagedAssemblyReferencesToWinRtProjectionAssemblies()
+    {
+        var bytes = File.ReadAllBytes(typeof(ForbiddenProjectionReferenceFixture).Assembly.Location);
+        var references = PortableBundleInspector.InspectManagedAssemblyReferences(bytes, "fixture.dll");
+
+        Assert.Contains("Microsoft.Windows.SDK.NET", references, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("WinRT.Runtime", references, StringComparer.OrdinalIgnoreCase);
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateNoForbiddenProjectionReferences(
+            "ContextMenuMgr.Core.dll", references));
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateNoForbiddenProjectionReferences(
+            "ThirdParty.Library.dll", references));
+        Assert.Throws<InvalidDataException>(() => PortableBundleInspector.ValidateNoForbiddenProjectionReferences(
+            "ThirdParty.Library.dll", ["WinRT.Runtime"]));
+        PortableBundleInspector.ValidateNoForbiddenProjectionReferences("ThirdParty.Library.dll", ["System.Runtime"]);
+    }
+
+    [Theory]
     [InlineData("../escape.dll")]
     [InlineData("/rooted.dll")]
     [InlineData("a//b.dll")]

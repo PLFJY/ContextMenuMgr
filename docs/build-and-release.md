@@ -4,7 +4,7 @@
 
 ## 环境与入口
 
-[ContextMenuMgr.slnx](../ContextMenuMgr.slnx) 包含 .NET 项目、Tests 与 native C++ ProbeHost。需要 .NET 10 SDK、Visual Studio C++ Build Tools/Windows SDK；发布 ARM64 还需 C++ ARM64 toolchain。Core 通过 `Microsoft.Windows.SDK.NET.Ref` 投影调用 PackageManager；Frontend/Backend/Core/TrayHost/Tests 当前 TFM 为 `net10.0-windows10.0.17763.0`，Contracts 为 net10.0。不要用直接 .winmd 的旧 SDK.Contracts 替代而引入 NETSDK1130；这与禁止为托盘引入 Windows App SDK 是不同约束。
+[ContextMenuMgr.slnx](../ContextMenuMgr.slnx) 包含 .NET 项目、Tests 与 native C++ ProbeHost。需要 .NET 10 SDK、Visual Studio C++ Build Tools/Windows SDK；发布 ARM64 还需 C++ ARM64 toolchain。Core 的 PackageManager 调用使用 CsWinRT Embedded 生成的局部投影；Frontend/Backend/Core/TrayHost/Tests 当前 TFM 为 `net10.0-windows10.0.17763.0`，Contracts 为 net10.0。不要用直接 .winmd 的旧 SDK.Contracts 替代而引入 NETSDK1130；这与禁止为托盘引入 Windows App SDK 是不同约束。
 
 [.gitmodules](../.gitmodules) 当前仅有 `Installer/InnoDependencyInstaller` submodule；ProbeHost 的 nlohmann/json 是 vendored header，不是 submodule。递归初始化保证依赖安装器内容；ISCC 位于独立的 `Installer/Inno Setup 6`，不能把缺少 ISCC 一概归因到该 submodule。
 
@@ -14,6 +14,24 @@ git clone --recursive https://github.com/PLFJY/ContextMenuMgr.git
 git submodule update --init --recursive
 dotnet build .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj
 ```
+
+### Windows API 投影与构建元数据
+
+生产 Win32 API 继续由 `Microsoft.Windows.CsWin32` 生成；Core 的 PackageManager、Package/AppList 与 WinRT 异步流投影由 `Microsoft.Windows.CsWinRT` **2.3.1 Embedded Mode** 生成。Core 是唯一拥有该投影的产品程序集，生成类型、`WinRT` runtime helpers 与 ABI 仅在 Core 内部使用；Contracts、WPF ViewModel、Pipe DTO 与其它产品程序集不引用这些 WinRT 类型。最低系统要求仍为 Windows 10.0.17763.0（1809）。
+
+`Directory.Build.props` 设置 `IncludeWindowsSDKRefFrameworkReferences=false`，移除 .NET SDK 隐式加入的完整 Windows SDK managed projection，同时保留 `Microsoft.WindowsDesktop.App.WPF`。`WindowsSdkPackageVersion=10.0.17763.57` 固定构建元数据版本。Core 以 `Microsoft.Windows.SDK.NET.Ref` 的 metadata-only package restore 提供 `Windows.Foundation.FoundationContract.winmd` 与 `Windows.Foundation.UniversalApiContract.winmd`；包路径由 NuGet 生成的 `PkgMicrosoft_Windows_SDK_NET_Ref` 属性解析，不依赖开发机的 Windows Kits 绝对路径。`CsWinRTProjection.props` 保留当前真实 API 所需的 273 项 include closure；新增 WinRT 用法必须从源代码和 metadata 编译错误审计闭包，不能改成整个 `Windows.*` 命名空间投影。
+
+Frontend 保留 `CommunityToolkit.Mvvm` 8.4.2 的 build/analyzer assets 以生成 MVVM 代码，但通过 NuGet 生成的包路径显式引用其通用 `net8.0` managed assembly。该包的 Windows-specific assembly 带有 `WinRT.Runtime` assembly reference；当前 WPF 前端没有 WinRT component/AOT 消费需求，改用同版本通用 assembly 可避免将 standalone runtime 带回部署，同时不移除 MVVM source generators。此项不是升级或 fork WPF-UI/Toolkit。
+
+Portable 的结构化 `PortableBundleInspector` 拒绝所有 bundled managed assembly references 与 bundle entries 中的 `Microsoft.Windows.SDK.NET`、`WinRT.Runtime`，并保留其它 PE、Bundle、ProbeHost 与 PDB 检查。Installer 的 G7 Release payload 也已按程序集 AssemblyRef、`.deps.json` 和 DLL 文件清单扫描；六个 Installer 与六个 Portable 均无独立投影 DLL 或对应程序集引用。该结论来自生成的发布产物，不是仅从项目配置推断。
+
+G7 使用官方 `Microsoft.Windows.CsWinRT` 2.3.1 Embedded Mode，在 .NET 10 Windows TFM 与 .NET SDK 11.0.100 上完成 clean/parallel Release 矩阵。12 个目标的 Core 各自生成 103 个 CsWinRT 源文件（约 4.06 MB）；当前 metadata 驱动的 include closure 为 273 项。同一 Core 还在 .NET SDK 10.0.303 下 clean build 成功，生成 103 个文件，0 warning、0 error。Metadata-only `Microsoft.Windows.SDK.NET.Ref` 只供生成器读取 WinMD，不进入运行时资产。Release AssemblyRef 扫描覆盖六个 Installer payload，共 7,110 项托管引用；55 个 native DLL 按预期跳过，禁用投影引用为 0；六份 Installer `.deps.json` 和文件清单也为 0。六个 Portable structured inventory 的 bundle entry 与所有 managed AssemblyRef 禁用项均为 0。各目标生成源统计在 `artifacts/g7-verification/g7-generated-projection-inventory.csv`，严格复核在 `g7-portable-strict-recheck.csv`，SDK 10 记录在 `sdk10/`；依赖对比在 `g7-dependency-comparison.csv`，完整 JSON/CSV、构建日志和基线产物都保存在忽略目录 `artifacts/g7-verification/`。
+
+G7 feasibility build 在生成的 CsWinRT 文件中记录了 774 条 nullable/interop compiler diagnostics，代码为 CS0618、CS8600、CS8601、CS8602、CS8603、CS8604、CS8605、CS8610、CS8615、CS8618、CS8619、CS8622、CS8625、CS8629、CS8714、CS8765、CS8767、CS8769、CS9191。`Directory.Build.targets` 仅对 Core 的 CsWinRT generated-file directory 添加这些已观察到的 pragma；不修改用户代码，也不作用于其它项目。升级 generator 或 WinMD 后要重新 clean build 并复核生成器诊断集合。
+
+在 x64 Installer SC payload 中，G6→G7 托管 DLL 总字节从 173,704,960 降至 150,603,920；SDK projection 的 23,646,008-byte DLL 与 `WinRT.Runtime.dll` 的 598,840 bytes 被移除。Core 从 1,043,456 增至 2,249,216 bytes（+1,205,760）；使用 `CommunityToolkit.Mvvm` 8.4.2 的通用 `net8.0` assembly 后，该 DLL 从 184,136 降至 146,760 bytes。x64 SC Portable 中旧 projection DLL 合计 24,244,848 uncompressed bytes，实际压缩 bundle contribution 为 6,084,144 bytes；嵌入式 Core 增量的压缩贡献为 360,275 bytes，因此该 EXE 的净缩减是 5,752,623 bytes，而不是把未压缩 DLL 总量当作等值节省。各 RID/模式的 bundle 明细见 `artifacts/g7-verification/g7-portable-bundle-comparison.csv`，Installer 托管 payload 明细见 `artifacts/g7-verification/g7-installer-payload-comparison.csv`。
+
+受控 Windows x64 运行检查用相同当前用户 SID 和 .NET 10.0.15 runtime，G6/G7 `FindForUser` 各执行五次：G6 首次/中位数为 1,982.0/1,660.7 ms，G7 为 1,808.1/1,619.7 ms；两者均返回 36 项声明、21 个包，完整序列化 JSON 的 SHA-256 相同。G7 的 Sticky Notes display lookup 首次/热调用中位数为 60.2/6.1 ms，logo bytes retrieval 为 261.2/25.9 ms，并实际得到 1,835 bytes。STA 上的 WPF `BitmapImage` decode 成功，结果为 150×150 Bgra32。G7 discovery harness managed heap 为枚举前/后 55,048/240,320 bytes，枚举后 process working set 为 75,411,456 bytes；G6 reflection harness 的对应观测值为 625,016/83,640,320 bytes，但两个 harness 的加载/反射方式不同，内存数据不作直接差值结论。冷/热 WPF 主窗体启动及图标实际显示/渲染未覆盖；当前测试 token 为 medium integrity，主窗体 manifest 要求管理员权限，本轮未直接启动 UI，留给交互式人工验收。Windows 10 1809 设备验证仍需在相应设备执行。性能原始数据见 `artifacts/g7-verification/g7-runtime-performance.csv`、`g7-package-presentation-performance.json` 与 `g7-package-logo-decode.json`。
 
 | 入口 | 职责 |
 | --- | --- |
@@ -43,14 +61,33 @@ ISCC 解析函数为 `Resolve-IsccPath`：先仓库内，再 Program Files/PATH�
 
 Installer restore/publish .NET Frontend、Backend、TrayHost；Portable 只 restore/publish Frontend 项目及其 Core/Contracts 引用；native ProbeHost 由 csproj 在 Portable 的 WPF build 前构建，Installer 的 ProbeHost 仍由 MSBuild vcxproj 构建。目标使用 RID/mode 专属 artifacts、publish、native intermediate 路径，使 restore/publish 的属性保持一致。`build.ps1` 对 publish-runs 隔离、精确收齐所选目标文件并收集 dist/artifacts.txt；默认完整任务集为 12 个独立文件。目标失败停止调度并从 generic list `.ToArray()` 快照停止剩余进程。不要把 PowerShell 5.1 的 `@($genericList)` 当安全等价实现。
 
-Backend 发布通过项目引用携带一份 `ContextMenuMgr.Core.dll`，并在 Service 的 deps 中声明 Core。`Resources/GuidInfosDic.ini` 由 Core 项目提供，部署路径仍相对于应用目录。Frontend 和 TrayHost 的 deps 只声明自身业务项目和 Contracts。Inno 将 Core 作为应用文件复制，并在关键应用文件清单中核对其 SHA-256。 [G1 验证](portable-refactoring-baseline.md#g1-实现与验证)
+G7 clean Release 执行 `.\build.ps1 -Configuration Release -MaxParallel 3`，12/12 目标成功，所有 C#/analyzer 目标日志均为 0 warning、0 error，native 构建汇总也为 0 warning、0 error。下表比较 G6 与 G7 在 1.8.1 版本号下构建的十二个本地 Release EXE；SHA-256 对应 G7 测量样本。G6 和 G7 的完整双侧 hashes、字节数见 `artifacts/g7-verification/g7-release-comparison.csv`。总计 G7 EXE 减少 106,860,504 bytes。
+
+| 分发 | RID | G6 bytes | G7 bytes | 减少 | 减少 % | G7 SHA-256 |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Portable FD | arm64 | 37,047,787 | 13,918,754 | 23,129,033 | 62.43% | `c129caf59f81954edee17b3b51660398e20a7d0e9f24b8b9cd0fc51f6980dc2c` |
+| Installer FD | arm64 | 10,213,456 | 6,858,435 | 3,355,021 | 32.85% | `8aef60489558982acaefb855baa3d96dd766f0b0499ecf2d46fbee18979d2dca` |
+| Portable SC | arm64 | 69,410,698 | 63,658,095 | 5,752,603 | 8.29% | `e73610b9255cdc29f6bb6cf1d3d0a80c2d2ea56579efc51458a996b590e80b0c` |
+| Installer SC | arm64 | 47,790,349 | 44,428,085 | 3,362,264 | 7.04% | `608a37c616e3b0071aa3fd1a76536f615832df96e27c766cdbeb4c067d4643e4` |
+| Portable FD | x64 | 36,503,015 | 13,369,374 | 23,133,641 | 63.37% | `be7fb5016df117c7af39443bafb3c77c4cdd640050ecb97e77e0e62ba1a8dd24` |
+| Installer FD | x64 | 10,077,403 | 6,709,898 | 3,367,505 | 33.42% | `876fab04fb1398afd549c296ed2973515d54f3205f3264e02ef235f57e0208df` |
+| Portable SC | x64 | 73,023,201 | 67,270,578 | 5,752,623 | 7.88% | `68995688bea17990d9e50e69f57e304f92473ad5b5321b225f8caedafeffca1a` |
+| Installer SC | x64 | 53,099,540 | 49,720,496 | 3,379,044 | 6.36% | `2c0f5eb998d48fdd462a80351bcb9959e89421e7a197264fd4acb1eb3e7ecfc5` |
+| Portable FD | x86 | 35,913,191 | 12,783,646 | 23,129,545 | 64.40% | `d5b71149424e930a77aa25effffb231966c50bae7b05a13f82e437f0b3d8c0bd` |
+| Installer FD | x86 | 9,887,945 | 6,512,500 | 3,375,445 | 34.14% | `8001ea1b9bd07496efe6519b7fbbbab64abcac3fbe5cbfcd1fa050936c4cac22` |
+| Portable SC | x86 | 68,232,293 | 62,480,193 | 5,752,100 | 8.43% | `61844d7f5e74fb55a7f65db78a8b3c7fe150e54c89d61287f1c73d07c6d5a8c5` |
+| Installer SC | x86 | 48,924,855 | 45,553,175 | 3,371,680 | 6.89% | `27907bb377a5562346ce41b0e89558d63cb7a4050666aa63958cee8e1b6dc8f7` |
+
+G7 的代表性 Beta x64 Portable SC 和 Installer FD 均成功生成；普通 `dotnet publish` x64 Portable SC/FD 在未传 `ArtifactsPath` 或 `ArtifactsPivots` 覆盖时也成功，两个 EXE 均通过同一 structured bundle verifier。相关输出、inventory 与日志均在 `artifacts/g7-verification/beta/` 和 `artifacts/g7-verification/direct-x64/`。这只是本地构建验收，没有发布 Release 或执行远端写入。
+
+Installer 的 Frontend 与 Service 各自在 deps 中声明 Core，共用安装目录中的一份 `ContextMenuMgr.Core.dll`。TrayHost 的应用项目依赖为 Contracts。`Resources/GuidInfosDic.ini` 由 Core 提供，部署路径相对于应用目录。Inno 将 Core 作为应用文件复制，并在关键应用文件清单中核对其 SHA-256。
 
 ### 发布文件筛选
 
 Installer 目标为每个 RID/mode 创建干净发布目录，依次发布 Frontend、Backend、TrayHost 并暂存 ProbeHost；Portable 目标只发布 In-process Frontend 与 Core/Contracts 引用，并把 ProbeHost 作为嵌入资源。两个目标都由根目录 [Directory.Build.targets](../Directory.Build.targets) 在 bundle/复制前筛选项目卫星元数据和发布文件。
 
 - `SatelliteResourceLanguages` 在 NuGet 资产解析时保留中性资源以及 `en`、`en-US`、`zh`、`zh-CN`、`zh-TW`、`zh-Hans`、`zh-Hant`。该属性也传给普通开发 build 的 SDK 资产解析，影响取决于实际资产。共享目标在 publish 的 `ComputeIntermediateSatelliteAssemblies` 之后过滤项目生成的非允许 culture 项。`ComputeResolvedFilesToPublishList` 后还有一次解析资产过滤，覆盖包和其它 resolved items。规则按 `.resources.dll` 项和 culture 元数据识别。
-- `CopyOutputSymbolsToPublishDirectory=false` 不复制托管项目自己的 PDB，`ResolvedFileToPublish` 过滤还排除传递资产中的独立 PDB 和非允许项目 satellite。`IncludeSymbolsInSingleFile=false` 禁止 SDK 将独立符号文件纳入 bundle。筛选先于 publish deps、bundle 和复制，普通 build 仍生成符号。现有依赖 `CommunityToolkit.Mvvm.dll`、`WinRT.Runtime.dll` 自带内嵌 Portable PDB，筛选保持 DLL 原字节。 [G0 实测](portable-refactoring-baseline.md#g-1-发布资产与分发基线)
+- `CopyOutputSymbolsToPublishDirectory=false` 不复制托管项目自己的 PDB，`ResolvedFileToPublish` 过滤还排除传递资产中的独立 PDB 和非允许项目 satellite。`IncludeSymbolsInSingleFile=false` 禁止 SDK 将独立符号文件纳入 bundle。筛选先于 publish deps、bundle 和复制，普通 build 仍生成符号。G6 的 Windows-specific `CommunityToolkit.Mvvm.dll` 与 standalone `WinRT.Runtime.dll` 带有内嵌 Portable PDB；G7 移除了后者并切到通用 Toolkit assembly。通用 Toolkit assembly 仍有 `EmbeddedPortablePdb`，发布过滤保持它的原始 DLL 字节。 [G0 实测](portable-refactoring-baseline.md#g-1-发布资产与分发基线)
 - ProbeHost 发布阶段只暂存目标架构的 EXE 和 `ThirdPartyNotices/nlohmann-json-LICENSE.MIT`；其原生 PDB 不复制到发布布局。发布校验只报告意外 `.pdb` 或不允许的 culture satellite，不再删除文件。
 - 发布脚本每目标从空目录开始，避免增量或并行运行遗留文件污染资产。过滤只排除上述两类文件，其余载荷字节不由该策略改写。
 

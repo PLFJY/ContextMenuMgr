@@ -18,6 +18,7 @@ internal static class PackagedContextMenuDiscovery
     private const string FileExplorerContextMenusCategory = "windows.fileExplorerContextMenus";
     private const string ComServerCategory = "windows.comServer";
 
+#pragma warning disable CA1416 // The product minimum is Windows 10.0.17763.0; CsWinRT metadata reports the API's earlier Windows floor.
     public static IReadOnlyList<PackagedContextMenuDefinition> FindForUser(
         string userSid,
         FileLogger? logger,
@@ -132,6 +133,7 @@ internal static class PackagedContextMenuDiscovery
                 DiscoveryComplete = definition.DiscoveryComplete && enumerationFailure is null && skippedPackageCount == 0
             }).ToArray();
     }
+#pragma warning restore CA1416
 
     internal static string ReadOptionalDisplayMetadata(Func<string> read, string fallback, out Exception? failure)
     {

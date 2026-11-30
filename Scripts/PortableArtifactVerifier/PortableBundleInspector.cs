@@ -18,7 +18,8 @@ public sealed record ManagedAssemblyObservation(
     bool IsProductAssembly,
     string? InputSha256,
     bool? MatchesUnbundledInput,
-    IReadOnlyList<DebugDirectoryObservation> DebugDirectory);
+    IReadOnlyList<DebugDirectoryObservation> DebugDirectory,
+    IReadOnlyList<string> AssemblyReferences);
 
 public sealed record ProbeHostObservation(
     string ResourceName,
@@ -68,6 +69,11 @@ public static class PortableBundleInspector
         "ContextMenuManagerPlus.Portable.dll",
         "ContextMenuMgr.Core.dll",
         "ContextMenuMgr.Contracts.dll"
+    };
+    private static readonly HashSet<string> ForbiddenProjectionAssemblies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.Windows.SDK.NET",
+        "WinRT.Runtime"
     };
 
     private static readonly HashSet<string> SupportedCultures = new(StringComparer.OrdinalIgnoreCase)
@@ -150,6 +156,8 @@ public static class PortableBundleInspector
             var product = ProductAssemblies.Contains(Path.GetFileName(entry.Path));
             var debug = InspectManagedAssemblyDebugDirectory(bytes, entry.Path);
             ValidateProductAssemblyDebugDirectory(entry.Path, debug);
+            var assemblyReferences = InspectManagedAssemblyReferences(bytes, entry.Path);
+            ValidateNoForbiddenProjectionReferences(entry.Path, assemblyReferences);
 
             string? inputHash = null;
             bool? matchesInput = null;
@@ -169,7 +177,7 @@ public static class PortableBundleInspector
                 }
             }
 
-            managed.Add(new ManagedAssemblyObservation(entry.Path, HashBytes(bytes), product, inputHash, matchesInput, debug));
+            managed.Add(new ManagedAssemblyObservation(entry.Path, HashBytes(bytes), product, inputHash, matchesInput, debug, assemblyReferences));
         }
 
         var frontEndEntry = entryByPath["ContextMenuManagerPlus.Portable.dll"];
@@ -239,6 +247,7 @@ public static class PortableBundleInspector
                 throw new InvalidDataException($"Bundle contains an independent PDB entry '{normalized}'.");
 
             if (IsForbiddenProductPayload(leaf)) throw new InvalidDataException($"Bundle contains forbidden Service or TrayHost payload '{normalized}'.");
+            if (IsForbiddenProjectionPayload(leaf)) throw new InvalidDataException($"Bundle contains forbidden Windows SDK projection payload '{normalized}'.");
             if (IsArchiveExtension(ext)) throw new InvalidDataException($"Bundle contains unexpected nested archive '{normalized}'.");
             if (IsForbiddenPersistentPayload(normalized)) throw new InvalidDataException($"Bundle contains persistent data or verification payload '{normalized}'.");
             if (leaf.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase) && !HasSupportedCultureRoot(normalized))
@@ -449,6 +458,32 @@ public static class PortableBundleInspector
         }
     }
 
+    public static IReadOnlyList<string> InspectManagedAssemblyReferences(byte[] bytes, string path)
+    {
+        try
+        {
+            using var pe = new PEReader(new MemoryStream(bytes, writable: false));
+            if (!pe.HasMetadata) throw new InvalidDataException($"Managed bundle entry '{path}' has no CLR metadata.");
+            var metadata = pe.GetMetadataReader();
+            return metadata.AssemblyReferences
+                .Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (BadImageFormatException ex)
+        {
+            throw new InvalidDataException($"Managed bundle entry '{path}' has malformed assembly references.", ex);
+        }
+    }
+
+    public static void ValidateNoForbiddenProjectionReferences(string path, IReadOnlyList<string> references)
+    {
+        var forbidden = references.FirstOrDefault(ForbiddenProjectionAssemblies.Contains);
+        if (forbidden is not null)
+            throw new InvalidDataException($"Managed assembly '{path}' has forbidden Windows SDK projection reference '{forbidden}'.");
+    }
+
     public static void ValidateProductAssemblyDebugDirectory(string path, IReadOnlyList<DebugDirectoryObservation> entries)
     {
         if (ProductAssemblies.Contains(Path.GetFileName(path)) && entries.Any(x => x.Type == "EmbeddedPortablePdb"))
@@ -584,6 +619,10 @@ public static class PortableBundleInspector
             .Any(forbidden => name.Equals(forbidden, StringComparison.OrdinalIgnoreCase)
                 || name.StartsWith(forbidden + ".", StringComparison.OrdinalIgnoreCase));
     }
+
+    private static bool IsForbiddenProjectionPayload(string leaf) =>
+        leaf.Equals("Microsoft.Windows.SDK.NET.dll", StringComparison.OrdinalIgnoreCase)
+        || leaf.Equals("WinRT.Runtime.dll", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsArchiveExtension(string extension) => extension.ToLowerInvariant() is ".zip" or ".7z" or ".rar" or ".tar" or ".gz" or ".nupkg" or ".msi" or ".cab";
 

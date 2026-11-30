@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="CsWinRTProjection.props" />
+
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-    <WindowsSdkPackageVersion>10.0.17763.57</WindowsSdkPackageVersion>
+    <CsWinRTEmbedded>true</CsWinRTEmbedded>
+    <CsWinRTWindowsMetadata>$(PkgMicrosoft_Windows_SDK_NET_Ref)\winmd\Windows.Foundation.FoundationContract.winmd</CsWinRTWindowsMetadata>
+    <CsWinRTExcludes>Windows;Microsoft;Windows.Foundation.PropertyType</CsWinRTExcludes>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release;Beta</Configurations>
@@ -12,16 +16,19 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ContextMenuMgr.Contracts\ContextMenuMgr.Contracts.csproj" />
-    <FrameworkReference Include="Microsoft.Windows.SDK.NET.Ref" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" PrivateAssets="all" IncludeAssets="build;buildtransitive;analyzers" />
+    <PackageReference Include="Microsoft.Windows.SDK.NET.Ref" Version="$(WindowsSdkPackageVersion)" ExcludeAssets="all" GeneratePathProperty="true" PrivateAssets="all" />
+    <CsWinRTInputs Include="$(PkgMicrosoft_Windows_SDK_NET_Ref)\winmd\Windows.Foundation.UniversalApiContract.winmd" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Resources\GuidInfosDic.ini" CopyToOutputDirectory="PreserveNewest" Condition="'$(PortableSingleFile)' != 'true'" />
     <EmbeddedResource Include="Resources\GuidInfosDic.ini" LogicalName="ContextMenuMgr.Core.Resources.GuidInfosDic.ini" Condition="'$(PortableSingleFile)' == 'true'" />
     <InternalsVisibleTo Include="ContextMenuManagerPlus.Service" />
+    <InternalsVisibleTo Include="ContextMenuManagerPlus" />
+    <InternalsVisibleTo Include="ContextMenuManagerPlus.Portable" />
     <InternalsVisibleTo Include="ContextMenuMgr.Tests" />
-    <InternalsVisibleTo Include="ContextMenuManagerPlus.Portable" Condition="'$(BackendHostingMode)' == 'InProcess'" />
   </ItemGroup>
 
 </Project>
