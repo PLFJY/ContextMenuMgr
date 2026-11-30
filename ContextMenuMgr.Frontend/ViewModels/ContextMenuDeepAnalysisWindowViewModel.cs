@@ -341,6 +341,12 @@ public sealed partial class ContextMenuDeepAnalysisWindowViewModel : ObservableO
             return _localization.Translate("DeepAnalyzeProtocolFailedText");
         }
 
+        if (result.ErrorCode == "ProbeHostStartFailed")
+        {
+            return string.Format(System.Globalization.CultureInfo.CurrentUICulture,
+                _localization.Translate("DeepAnalyzeStartFailedText"), result.Message ?? string.Empty);
+        }
+
         return result.ErrorCode switch
         {
             _ => result.Message ?? string.Empty
@@ -365,9 +371,7 @@ public sealed partial class ContextMenuDeepAnalysisWindowViewModel : ObservableO
     {
         return errorCode is "InvalidProbeHostOutput"
             or "InvalidProbeHostJson"
-            or "ProbeHostEmptyResult"
-            or "ProbeHostNotFound"
-            or "ProbeHostStartFailed";
+            or "ProbeHostEmptyResult";
     }
 
     private static bool IsExpectedLimitation(string? errorCode)

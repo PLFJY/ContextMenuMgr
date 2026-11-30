@@ -91,6 +91,7 @@ public sealed class ContextMenuRegistryCatalog
     private readonly RecycleBinPinToStartMutation _recycleBinPinToStart;
     private readonly TryOpenFrontendClassesRoot? _tryOpenFrontendClassesRoot;
     private readonly bool _useFrontendClassesRootForMetadata;
+    private readonly Func<string?>? _getPortableUserSid;
     private readonly SemaphoreSlim _persistentStateGate = new(1, 1);
     private readonly AsyncLocal<int> _persistentStateGateDepth = new();
     private readonly SemaphoreSlim _registryProtectionTransitionGate = new(1, 1);
@@ -123,7 +124,8 @@ public sealed class ContextMenuRegistryCatalog
         Windows11ContextMenuCatalog? windows11Catalog = null,
         IRecycleBinPinToStartRegistry? recycleBinPinToStartRegistry = null,
         TryOpenFrontendClassesRoot? tryOpenFrontendClassesRoot = null,
-        bool useFrontendClassesRootForMetadata = false)
+        bool useFrontendClassesRootForMetadata = false,
+        Func<string?>? getPortableUserSid = null)
     {
         _logger = logger;
         _stateStore = stateStore;
@@ -132,6 +134,7 @@ public sealed class ContextMenuRegistryCatalog
         _registryProtectionTargetAccessor = registryProtectionTargetAccessor;
         _tryOpenFrontendClassesRoot = tryOpenFrontendClassesRoot;
         _useFrontendClassesRootForMetadata = useFrontendClassesRootForMetadata;
+        _getPortableUserSid = getPortableUserSid;
         _windows11Catalog = windows11Catalog ?? new Windows11ContextMenuCatalog(logger, null,
             tryOpenFrontendClassesRoot, useFrontendClassesRootForMetadata);
         _officeCoexistenceDetector = new OfficeSuiteCoexistenceDetector(logger);
@@ -332,6 +335,66 @@ public sealed class ContextMenuRegistryCatalog
             cancellationToken);
     }
 
+    internal bool HasContinuousProtectionAcl(BackendUserContext context)
+    {
+        if (!TryValidateRegistryProtectionUserContext(context, out var problem))
+            throw new InvalidOperationException(problem);
+        var roots = MonitoredRoots.Select(static root => root.StableRelativePath).Distinct(StringComparer.OrdinalIgnoreCase);
+        return CreateRegistryProtectionTargets(roots, context.Sid).Any(target =>
+        {
+            var observation = _registryProtectionTargetAccessor.Observe(target);
+            return observation.Exists && observation.AclState?.State != RegistryProtectionObservedState.Disabled;
+        });
+    }
+
+    internal async Task<bool> TryResolvePortableApprovalAsync(PersistedContextMenuState state,
+        BackendUserContext context, CancellationToken cancellationToken)
+    {
+        if (!state.IsPendingApproval) return false;
+        if (state.IsDeleted)
+            return _backupService.IsCurrentHostBackupPath(state.BackupFilePath)
+                && File.Exists(state.BackupFilePath)
+                && IsAuthenticatedClassesPath(state.BackendRegistryPath, context);
+
+        if (IsWpsOfficeSyntheticId(state.Id) && IsWpsOfficeSyntheticSource(state.SourceRootPath))
+            return _officeCoexistenceDetector.DetectSyntheticEntries(context)
+                .Any(entry => string.Equals(entry.Id, state.Id, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(entry.BackendRegistryPath, state.BackendRegistryPath, StringComparison.OrdinalIgnoreCase));
+
+        if (!state.IsWindows11ContextMenu && !IsAuthenticatedClassesPath(state.BackendRegistryPath, context))
+            return false;
+        var candidates = state.IsWindows11ContextMenu
+            ? await GetWindows11SnapshotAsync(cancellationToken, context)
+            : await FindEntriesByIdAsync(state.Id, cancellationToken, context);
+        var matching = candidates.Where(entry => entry.IsPresentInRegistry && entry.CanToggle
+            && string.Equals(entry.Id, state.Id, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.BackendRegistryPath, state.BackendRegistryPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.RegistryPath, state.RegistryPath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.SourceRootPath, state.SourceRootPath, StringComparison.OrdinalIgnoreCase)
+            && entry.EntryKind == state.EntryKind
+            && string.Equals(entry.HandlerClsid, state.HandlerClsid, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.CommandText, state.CommandText, StringComparison.Ordinal)).Take(2).ToArray();
+        if (matching.Length != 1) return false;
+        var actual = matching[0];
+        if (state.IsWindows11ContextMenu && actual.Windows11SourceKind != state.Windows11SourceKind) return false;
+        if (!state.IsWindows11ContextMenu)
+        {
+            if (candidates.Count != 1) return false;
+            var provenance = FindShellVerbProvenance(state, actual.BackendRegistryPath);
+            if (provenance is not null)
+            {
+                using var key = OpenRegistryKey(actual.BackendRegistryPath, writable: false);
+                if (key is null || provenance.GenerationFingerprint != ShellVerbVisibility.ComputeGenerationFingerprint(key))
+                    return false;
+            }
+            else if (actual.EntryKind == ContextMenuEntryKind.ShellVerb && string.IsNullOrWhiteSpace(actual.CommandText))
+                return false;
+        }
+        state.DesiredEnabled = actual.IsEnabled;
+        state.ObservedEnabled = actual.IsEnabled;
+        return true;
+    }
+
     /// <summary>
     /// Gets scene Snapshot Async.
     /// </summary>
@@ -511,17 +574,36 @@ public sealed class ContextMenuRegistryCatalog
         IEnumerable<string?> targetPaths,
         CancellationToken cancellationToken)
     {
-        var settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
-        if (!settings.LockNewContextMenuItems)
-        {
-            return null;
-        }
-
         var targets = targetPaths
             .Where(static path => !string.IsNullOrWhiteSpace(path))
             .Select(static path => path!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        if (_getPortableUserSid is { } resolveSid)
+        {
+            var sid = resolveSid();
+            if (string.IsNullOrWhiteSpace(sid))
+                return CreateFailure("The verified Portable user is no longer available.");
+            var roots = MonitoredRoots.Select(static root => root.StableRelativePath).Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (var target in CreateRegistryProtectionTargets(roots, sid))
+            {
+                if (!targets.Any(path => path.Equals(target.RegistryPath, StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWith(target.RegistryPath + "\\", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                var observation = _registryProtectionTargetAccessor.Observe(target);
+                if (observation.Exists && observation.AclState?.State != RegistryProtectionObservedState.Disabled)
+                    return new PipeResponse
+                    {
+                        ErrorCode = PipeErrorCodes.RegistryWriteProtectionEnabled,
+                        RegistryProtectionEnabled = true,
+                        Message = $"Registry protection remains on {target.RegistryPath}. Use the original Service runtime to resolve this policy before editing this item."
+                    };
+            }
+            return null;
+        }
+
+        var settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
+        if (!settings.LockNewContextMenuItems) return null;
 
         await _logger.LogAsync(
             RuntimeLogLevel.Warning,

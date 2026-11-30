@@ -12,7 +12,8 @@ internal sealed class BackendCore
         logStartup?.Invoke("CreateDefault: creating ContextMenuRegistryCatalog.");
         Catalog = new ContextMenuRegistryCatalog(logger, stateStore, backupService, protectionSettingsStore,
             new WindowsRegistryProtectionTargetAccessor(), tryOpenFrontendClassesRoot: tryOpenFrontendClassesRoot,
-            useFrontendClassesRootForMetadata: useFrontendClassesRootForMetadata);
+            useFrontendClassesRootForMetadata: useFrontendClassesRootForMetadata,
+            getPortableUserSid: enableProtectionWorkflows ? null : () => resolveLoggedInUsers().SingleOrDefault()?.Sid);
         logStartup?.Invoke("CreateDefault: ContextMenuRegistryCatalog created.");
 
         logStartup?.Invoke("CreateDefault: creating SpecialMenuService.");

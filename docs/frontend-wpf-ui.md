@@ -19,6 +19,8 @@ workspace 区分 Pipe reachability 和单次加载错误。Ping 成功、GetSnap
 
 `FrontendThemeService.Initialize` 在窗口创建/显示阶段应用保存主题，App.xaml 的初始 Light 不能代替用户偏好。固定 Light/Dark 调用 ApplicationThemeManager 并停止 SystemThemeWatcher；System 才 ApplySystemTheme/Watch。新增主题入口复用该服务。
 
+Portable bootstrap 在 DI 和应用偏好加载之前显示服务停服、重试及旧审批转换提示，因此这些提示的正文和标题直接使用英文、简体中文、繁体中文资源，并按当前 Windows UI 语言选择；MessageBox 按钮使用 Windows 自身的本地化标签。不要在此阶段构造会写设置的服务。
+
 颜色/brush 使用 DynamicResource，如 `TextFillColorPrimaryBrush`、`CardBackgroundFillColorDefaultBrush`。根 Foreground 不保证覆盖 WPF-UI 模板、Popup 与状态触发器；检查 Appearance、BasedOn 和模板资源。标题栏 `ChromeTitleBarButton` 不跨用到普通按钮或 Popup。启用 badge 用 accent 与 TextOnAccentFillColorPrimaryBrush，禁用用中性背景与次要前景；badge 高度/垂直对齐一致，避免 WrapPanel 按其它按钮高度拉伸。
 
 Win11 菜单中受系统保护、暂不支持更改的条目，其状态说明使用 `SystemFillColorCautionBrush` 黄色警示文字，与普通次要说明区分，并随浅色/深色主题动态更新。
@@ -45,7 +47,9 @@ SettingsPage 的 `RemovePortableServiceOnExit` 仅在 RuntimePackageManifest 判
 
 AutoStart 与自动移除通过各自命令的 `CanExecute` 互斥：一项开启时另一项不能操作，必须先手动关闭当前项；关闭当前项的命令始终允许，不会替用户关闭另一项。开关用 OneWay 显示已提交状态，操作失败强制刷新绑定以回退控件；不再由属性回调启动异步设置任务。`IsLifecycleSettingsEnabled` 在初次读取、命令执行和 reset 期间统一防重入；AutoStart 命令执行期间显示进度。自动移除只是本地持久偏好，既有 autostart 必须先通过原 verified startup-mode disable 操作关闭，之后才允许开启移除；不会为单独修改 cleanup 弹 UAC。失败恢复旧 UI/设置快照；补偿不确定或存在事务 marker 时禁用两个开关，明确提示先显式安装/修复服务；不能把后端查询失败当作 false 覆盖用户意图。事务期间取消普通窗口关闭，避免前端消失而提升操作继续。KeepBackgroundAfterClose 保持独立，详细事务/失败补偿与安全限制只见[生命周期](runtime-lifecycle.md#portable-启动策略事务)。
 
-设置页构造时回填语言、主题、日志级别、托盘和保护偏好不触发保存/远程副作用。Workspace 以真实 Ping 设置 `IsBackendReady`，设置页订阅其变化，在就绪后单飞读取远程设置；安装/UAC 尚未完成时打开设置页不会提前调用 GetAutoStartEnabled 或 SetTrayIconPolicy。读取失败保持生命周期开关禁用并保留持久意图，不能因 finally 执行而将未知状态开放为可操作。后端不可用期间语言和日志级别仍可本地修改，运行时同步由后续就绪流程完成；页面 Dispose 移除就绪订阅。
+设置页构造时回填语言、主题、日志级别、托盘和保护偏好不触发保存/远程副作用。Service Workspace 以真实 Ping 设置 `IsBackendReady`；In-process Portable 在本地 `ConnectAsync`（含 Ping）成功后设置同一就绪属性。该属性更新当前已加载的缓存行；随后从后端加载的新行使用已就绪状态。设置页订阅其变化，在就绪后单飞读取远程设置；安装/UAC 尚未完成时打开设置页不会提前调用 GetAutoStartEnabled 或 SetTrayIconPolicy。读取失败保持生命周期开关禁用并保留持久意图，不能因 finally 执行而将未知状态开放为可操作。后端不可用期间语言和日志级别仍可本地修改，运行时同步由后续就绪流程完成；页面 Dispose 移除就绪订阅。
+
+SpecialMenu 行依据 `IBackendClient.IsConnected` 判断缓存数据是否可操作；In-process transport 在 `BackendClient.ConnectAsync` 后启动本地通知连接，因此缓存行和成功读取的行都保留正常能力条件。Win11 菜单能力使用同一客户端连接状态（或已成功加载的实时快照），删除缓存不是开放它的前提。分类、场景标签页和文件类型批处理订阅 Workspace 的 `IsBackendReady`，已有行随属性变化更新，新建行从当前属性初始化；分类页的删除清理命令、设置页远程能力也订阅该状态。Portable 的生命周期、自启动与 TrayHost 设置仍按宿主能力禁用。Portable 不依赖 Service 状态来启用普通菜单管理控件；Service SCM 检查只用于 Service/历史 Portable 分支的 pipe 启动与生命周期路径。旧 `MainViewModel` 保留 pipe/SCM 启动逻辑，但当前 App DI 与 Shell 导航不注册或使用它，不参与 Portable 页面就绪判断。
 
 App 以实际 Closed 触发 await 退出请求，取消 Closing 不停服；IPC 释放在退出请求之后。后台或服务控制关闭、系统会话结束、致命异常没有普通前端自动卸载意图。WPF Toggle、取消关闭、UAC 取消/失败回填、快速连续点击和真实单实例激活仍需 Windows 人工验收；策略/事务单测不证明模板或 SCM 已验证。
 

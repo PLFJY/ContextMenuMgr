@@ -1,8 +1,8 @@
-namespace ContextMenuMgr.Backend.Hosting;
+namespace ContextMenuMgr.Contracts;
 
 // Bootstrapper changes and self-removal must not interleave. This is used only
 // by SYSTEM / elevated lifecycle processes, never by an impersonated client.
-internal sealed class ServiceLifecycleLease : IDisposable
+public sealed class ServiceLifecycleLease : IDisposable
 {
     private readonly Mutex _mutex;
     private ServiceLifecycleLease(Mutex mutex) => _mutex = mutex;

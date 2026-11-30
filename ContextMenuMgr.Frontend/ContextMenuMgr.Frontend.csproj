@@ -30,6 +30,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(BackendHostingMode)' == 'InProcess'">
+    <AssemblyName>ContextMenuManagerPlus.Portable</AssemblyName>
     <ApplicationManifest>app.in-process.manifest</ApplicationManifest>
     <NativeProbeHostOutputRoot>$(ArtifactsPath)\probehost-native\$(Configuration)\</NativeProbeHostOutputRoot>
     <NativeProbeHostIntermediateRoot>$(NativeProbeHostOutputRoot)obj\</NativeProbeHostIntermediateRoot>

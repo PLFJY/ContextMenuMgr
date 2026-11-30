@@ -34,6 +34,10 @@ public partial class App : Application
     private TrayHostProcessService? _trayHostProcessService;
     private FrontendSettingsService? _frontendSettingsService;
     private bool _isShuttingDown;
+#if CONTEXTMENUMGR_IN_PROCESS
+    private static volatile bool _portableDataWritable;
+    private Task? _localBackendDisposal = Task.CompletedTask;
+#endif
 
     // The most recent entry request had no explicit target page, so the default landing
     // page still applies once the asynchronously loaded approval queue is available.
@@ -48,16 +52,6 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-#if CONTEXTMENUMGR_IN_PROCESS
-        try { InProcessBootstrap.Prepare(); }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Context Menu Manager Plus", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(-1);
-            return;
-        }
-#endif
-        RuntimeLogFiles.RecoverEmergency("frontend-crash.log");
         RegisterGlobalExceptionHandlers();
         StartupArguments = e.Args ?? [];
 
@@ -69,6 +63,18 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+
+#if CONTEXTMENUMGR_IN_PROCESS
+            // Data ownership checks and interactive identity binding happen only
+            // after this process owns the Portable instance, before writable DI.
+            if (!InProcessBootstrap.TryPrepare(ConfirmPortableServiceStop, RetryPortableServiceStop, ConfirmPortableApprovalConversion))
+            {
+                Shutdown(0);
+                return;
+            }
+            _portableDataWritable = true;
+#endif
+            RuntimeLogFiles.RecoverEmergency("frontend-crash.log");
 
             FrontendDebugLog.StartSession("App startup");
             _serviceProvider = BuildServiceProvider();
@@ -103,7 +109,9 @@ public partial class App : Application
         catch (Exception ex)
         {
             _isShuttingDown = true;
+#if !CONTEXTMENUMGR_IN_PROCESS
             FrontendDebugLog.Error("App", ex, "Fatal error while bootstrapping frontend.");
+#endif
             HandleFatalException("Startup", ex);
             Shutdown(-1);
             return;
@@ -111,6 +119,28 @@ public partial class App : Application
 
         base.OnStartup(e);
     }
+
+#if CONTEXTMENUMGR_IN_PROCESS
+    private static bool ConfirmPortableServiceStop()
+        => MessageBox.Show(TranslatePortableStartup("PortableServiceStopPrompt"), TranslatePortableStartup("PortableStartupDialogTitle"),
+            MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+
+    private static bool RetryPortableServiceStop(Exception error)
+        => MessageBox.Show(string.Format(TranslatePortableStartup("PortableServiceStopFailed"), error.GetBaseException().Message),
+            TranslatePortableStartup("PortableStartupDialogTitle"), MessageBoxButton.RetryCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel)
+            == MessageBoxResult.Retry;
+
+    private static string TranslatePortableStartup(string resource)
+        => LocalizationService.TranslateForSystemCulture(resource, System.Globalization.CultureInfo.CurrentUICulture);
+
+    private static bool ConfirmPortableApprovalConversion(int count)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var text = TranslatePortableStartup("PortableApprovalMigrationPrompt");
+        return MessageBox.Show(string.Format(culture, text, count), TranslatePortableStartup("PortableStartupDialogTitle"),
+            MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+    }
+#endif
 
     private void OnOpenWithRequested(object? sender, EventArgs e) => _mainWindow?.NavigateTo(typeof(OpenWithPage));
     private void OnApprovalsRequested(object? sender, EventArgs e) => _mainWindow?.NavigateTo(typeof(ApprovalsPage));
@@ -123,11 +153,23 @@ public partial class App : Application
             _controlServerCts?.Cancel();
             _controlServer?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
             _shellViewModel?.Dispose();
+#if CONTEXTMENUMGR_IN_PROCESS
+            if (_serviceProvider is not null)
+            {
+                _localBackendDisposal = null;
+                _localBackendDisposal = _serviceProvider.DisposeAsync().AsTask();
+                _localBackendDisposal.Wait(TimeSpan.FromSeconds(1));
+            }
+#else
             _serviceProvider?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
+#endif
         }
         catch (Exception ex)
         {
-            FrontendDebugLog.Error("App", ex, "Failed to dispose frontend resources during shutdown.");
+#if CONTEXTMENUMGR_IN_PROCESS
+            if (_portableDataWritable)
+#endif
+                FrontendDebugLog.Error("App", ex, "Failed to dispose frontend resources during shutdown.");
         }
         finally
         {
@@ -148,8 +190,24 @@ public partial class App : Application
             _serviceProvider = null;
             if (_ownsSingleInstanceMutex)
             {
-                FrontendDebugLog.EndSession(e.ApplicationExitCode == 0);
-                _singleInstanceMutex?.ReleaseMutex();
+                try
+                {
+#if CONTEXTMENUMGR_IN_PROCESS
+                    if (_portableDataWritable)
+#endif
+                        FrontendDebugLog.EndSession(e.ApplicationExitCode == 0);
+                }
+                finally
+                {
+#if CONTEXTMENUMGR_IN_PROCESS
+                    _portableDataWritable = false;
+                    // In-flight operations still need the interactive user
+                    // token if disposal has not finished.
+                    if (_localBackendDisposal?.IsCompletedSuccessfully == true)
+                        InProcessBootstrap.Release();
+#endif
+                    _singleInstanceMutex?.ReleaseMutex();
+                }
             }
 
             _singleInstanceMutex?.Dispose();
@@ -189,7 +247,6 @@ public partial class App : Application
 
         _singleInstanceMutex.Dispose();
         _singleInstanceMutex = null;
-        FrontendDebugLog.Warning("App", $"In-process instance already owns the dedicated mutex. PID={Environment.ProcessId}; secondary launch exited without contacting the Service frontend control pipe.");
         return false;
 #else
         var attemptCount = 0;
@@ -490,7 +547,8 @@ public partial class App : Application
             _serviceProvider = null;
             if (serviceProvider is not null)
             {
-                var disposal = serviceProvider.DisposeAsync().AsTask();
+                _localBackendDisposal = null;
+                var disposal = _localBackendDisposal = serviceProvider.DisposeAsync().AsTask();
                 try
                 {
                     await disposal.WaitAsync(TimeSpan.FromSeconds(15));
@@ -604,6 +662,14 @@ public partial class App : Application
 
     private static void HandleFatalException(string source, Exception exception)
     {
+#if CONTEXTMENUMGR_IN_PROCESS
+        if (!_portableDataWritable)
+        {
+            System.Diagnostics.Trace.TraceError("{0}: {1}", source, exception);
+            MessageBox.Show(exception.Message, "Context Menu Manager Plus", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+#endif
         FrontendDebugLog.Error(source, exception, "Unhandled exception recorded.");
         var builder = new StringBuilder()
             .AppendLine($"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {source}")
@@ -626,5 +692,14 @@ public partial class App : Application
     }
 
     private static void WriteLog(string text)
-        => RuntimeLogFiles.WriteEmergency("frontend-crash.log", $"[PID={Environment.ProcessId}] {text}");
+    {
+#if CONTEXTMENUMGR_IN_PROCESS
+        if (!_portableDataWritable)
+        {
+            System.Diagnostics.Trace.TraceError(text);
+            return;
+        }
+#endif
+        RuntimeLogFiles.WriteEmergency("frontend-crash.log", $"[PID={Environment.ProcessId}] {text}");
+    }
 }

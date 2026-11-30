@@ -23,6 +23,7 @@ public sealed class ContextMenuStateStore
     private readonly string _quarantineDirectory;
     private readonly FileLogger? _logger;
     private readonly RuntimeHostIdentityProvider? _hostIdentityProvider;
+    private readonly Action? _ensureWritable;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private OpenWithMonitorState _openWith = new();
     private bool _isCurrentHostIdentityVerified = RuntimePaths.PackageKind != RuntimePackageKind.Portable;
@@ -34,13 +35,15 @@ public sealed class ContextMenuStateStore
         string storagePath,
         FileLogger? logger = null,
         RuntimeHostIdentityProvider? hostIdentityProvider = null,
-        string? quarantineDirectory = null)
+        string? quarantineDirectory = null,
+        Action? ensureWritable = null)
     {
         _storagePath = storagePath;
         _backupPath = storagePath + ".bak";
         _quarantineDirectory = quarantineDirectory ?? RuntimePaths.QuarantineDirectory;
         _logger = logger;
         _hostIdentityProvider = hostIdentityProvider;
+        _ensureWritable = ensureWritable;
         var directory = Path.GetDirectoryName(storagePath);
         if (!string.IsNullOrWhiteSpace(directory))
         {
@@ -79,6 +82,7 @@ public sealed class ContextMenuStateStore
 
     private async Task<Dictionary<string, PersistedContextMenuState>> LoadCoreAsync(CancellationToken cancellationToken)
     {
+        _ensureWritable?.Invoke(); // Loading can repair, quarantine or upgrade the primary.
         _openWith = new();
         CleanupStaleTemporaryFiles();
         if (!File.Exists(_storagePath))
@@ -153,6 +157,7 @@ public sealed class ContextMenuStateStore
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            _ensureWritable?.Invoke();
             TryDeleteStateFile(_storagePath);
             TryDeleteStateFile(_backupPath);
             _openWith = new();
@@ -428,6 +433,7 @@ public sealed class ContextMenuStateStore
         int? schemaVersion,
         CancellationToken cancellationToken)
     {
+        _ensureWritable?.Invoke();
         var temporaryPath = CreateTemporaryPath();
         try
         {
@@ -460,6 +466,7 @@ public sealed class ContextMenuStateStore
 
     private async Task ReplaceCurrentWithValidatedTemporaryAsync(string temporaryPath, CancellationToken cancellationToken)
     {
+        _ensureWritable?.Invoke();
         if (!File.Exists(_storagePath))
         {
             File.Move(temporaryPath, _storagePath, overwrite: false);
@@ -484,11 +491,13 @@ public sealed class ContextMenuStateStore
         // File.Replace performs a same-volume replacement and creates/updates the
         // backup from the already validated current file. It avoids a delete-then-
         // rename gap while retaining exactly one last known-good generation.
+        _ensureWritable?.Invoke();
         File.Replace(temporaryPath, _storagePath, _backupPath, ignoreMetadataErrors: true);
     }
 
     private async Task RestoreBackupAsCurrentAsync(ParsedState backup, CancellationToken cancellationToken)
     {
+        _ensureWritable?.Invoke();
         var temporaryPath = CreateTemporaryPath();
         try
         {
@@ -510,6 +519,7 @@ public sealed class ContextMenuStateStore
             }
 
             _ = await ReadValidatedStateFileAsync(temporaryPath, cancellationToken);
+            _ensureWritable?.Invoke();
             File.Move(temporaryPath, _storagePath, overwrite: false);
         }
         finally
@@ -521,6 +531,18 @@ public sealed class ContextMenuStateStore
     private async Task<ParsedState> ReadValidatedStateFileAsync(string path, CancellationToken cancellationToken)
     {
         var json = await File.ReadAllBytesAsync(path, cancellationToken);
+        return ParseValidatedState(json);
+    }
+
+    internal static void VerifyPortableMigrationPayload(ReadOnlyMemory<byte> json, string hostFingerprint)
+    {
+        var parsed = ParseValidatedState(json);
+        if (!string.Equals(parsed.Envelope?.HostIdentity?.Fingerprint, hostFingerprint, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Portable migration requires state bound to this Windows installation and interactive user.");
+    }
+
+    private static ParsedState ParseValidatedState(ReadOnlyMemory<byte> json)
+    {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
@@ -632,6 +654,7 @@ public sealed class ContextMenuStateStore
 
     private string MoveToQuarantine(string sourcePath, string targetDirectory)
     {
+        _ensureWritable?.Invoke();
         Directory.CreateDirectory(targetDirectory);
         var targetPath = GetAvailablePath(Path.Combine(targetDirectory, Path.GetFileName(sourcePath)));
         File.Move(sourcePath, targetPath, overwrite: false);

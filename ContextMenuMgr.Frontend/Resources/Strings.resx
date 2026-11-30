@@ -833,6 +833,9 @@ Continue anyway? (Not recommended)</value>
   <data name="DeepAnalyzeProtocolFailedText" xml:space="preserve">
     <value>The analysis process returned output in an unexpected format, so the result could not be read.</value>
   </data>
+  <data name="DeepAnalyzeStartFailedText" xml:space="preserve">
+    <value>The non-elevated analysis process could not be started, so no analysis was performed. Windows reported: {0}</value>
+  </data>
   <data name="DeepAnalyzeDisclaimer" xml:space="preserve">
     <value>These are preliminary results and may not show the text and icons that actually appear in the right-click menu. It is usually normal for no menu items to appear, so there is generally no need to report this as a software issue.</value>
   </data>
@@ -1700,5 +1703,17 @@ Continue anyway? (Not recommended)</value>
   </data>
   <data name="DocumentIconRepairNoBackupHint" xml:space="preserve">
     <value>No original icon backup is available. Turning this switch off preserves the current icons and remembers your choice.</value>
+  </data>
+  <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
+    <value>Portable can review {0} pending records left by the old background approval system. Verified records will become ordinary menu records. Current menu visibility, settings and recovery files are preserved. Background protection and approvals remain available in Installer. Choose OK to continue or Cancel to keep the old Data unchanged.</value>
+  </data>
+  <data name="PortableStartupDialogTitle" xml:space="preserve">
+    <value>Context Menu Manager Plus - Portable</value>
+  </data>
+  <data name="PortableServiceStopPrompt" xml:space="preserve">
+    <value>Portable needs to temporarily stop the Context Menu Manager Plus Service. The Installer can start it again when needed. Choose OK to stop the Service and continue.</value>
+  </data>
+  <data name="PortableServiceStopFailed" xml:space="preserve">
+    <value>Portable could not verify that the Windows Service is stopped. Windows reported: {0}</value>
   </data>
 </root>

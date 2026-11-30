@@ -18,6 +18,7 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
     private readonly Dictionary<string, DateTimeOffset> _isolationRetryAfter = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _nextSessionScan;
     internal event EventHandler<BackendNotification>? Changed;
+    internal bool LocalRegistrationRecoveryEnabled => !protectionWorkflowEnabled;
 
     internal void ObserveUser(BackendUserContext context) => _contexts[context.Sid] = context;
 
@@ -382,15 +383,33 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
 
     internal async Task<IReadOnlyList<SpecialMenuEntry>> GetSnapshotAsync(BackendUserContext context, CancellationToken token)
     {
-        if (!protectionWorkflowEnabled)
-            return SpecialMenuService.GetOpenWithItems(context, token).Select(item => item with
-            {
-                Metadata = new Dictionary<string, string>(item.Metadata)
-            }).ToArray();
-
-        ObserveUser(context);
+        if (protectionWorkflowEnabled) ObserveUser(context);
         await _gate.WaitAsync(token);
-        try { return await SnapshotCoreAsync(context, token); }
+        try
+        {
+            if (protectionWorkflowEnabled) return await SnapshotCoreAsync(context, token);
+            try { await ReconcileVisibilityIntentsAsync(context, token); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                logger.LogFireAndForget(RuntimeLogLevel.Warning, $"OpenWithLocalRecoveryDeferred: Sid={context.Sid}, Error={ex.Message}");
+            }
+            var items = SpecialMenuService.GetOpenWithItems(context, token);
+            return await store.WithOpenWithAsync<IReadOnlyList<SpecialMenuEntry>>(state =>
+            {
+                if (!state.Users.TryGetValue(context.Sid, out var baseline) || baseline.VisibilityIntents.Count == 0)
+                    return items;
+                return items.Select(item =>
+                {
+                    if (!baseline.VisibilityIntents.ContainsKey(PathOf(item))) return item;
+                    var metadata = new Dictionary<string, string>(item.Metadata)
+                    {
+                        ["MonitoringStatus"] = "Uncertain",
+                        ["ReadOnlyReason"] = "OpenWithOperationUncertain"
+                    };
+                    return item with { CanEdit = false, CanDelete = false, Metadata = metadata };
+                }).ToArray();
+            }, false, token);
+        }
         finally { _gate.Release(); }
     }
 
@@ -416,7 +435,13 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
         BackendUserContext context, CancellationToken token)
     {
         if (!protectionWorkflowEnabled)
-            return SpecialMenuService.SetOpenWithEnabled(item, enabled, context);
+        {
+            if (item.Id.Equals("openwith:use-store", StringComparison.OrdinalIgnoreCase))
+                return SpecialMenuService.SetOpenWithEnabled(item, enabled, context);
+            return await RunLocalRegistrationMutationAsync(
+                SpecialMenuService.GetValidatedOpenWithAppPath(item, context), context,
+                () => SetVisibilityCoreAsync(item, enabled, resolveReview: false, context, token), token);
+        }
 
         await _gate.WaitAsync(token);
         try
@@ -424,6 +449,24 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
             if (item.Id == "openwith:use-store") return SpecialMenuService.SetOpenWithEnabled(item, enabled, context);
             // Ordinary visibility controls do not acknowledge a registration review.
             return await SetVisibilityCoreAsync(item, enabled, resolveReview: false, context, token);
+        }
+        finally { _gate.Release(); }
+    }
+
+    internal async Task<T> RunLocalRegistrationMutationAsync<T>(string path, BackendUserContext context,
+        Func<Task<T>> mutate, CancellationToken token)
+    {
+        path = OpenWithRegistration.ValidatePath(path, context);
+        await _gate.WaitAsync(token);
+        try
+        {
+            await ReconcileVisibilityIntentsAsync(context, token, path);
+            var unresolved = await store.WithOpenWithAsync(state =>
+                state.Users.TryGetValue(context.Sid, out var baseline) && baseline.VisibilityIntents.ContainsKey(path),
+                false, token);
+            if (unresolved) throw new InvalidOperationException("OpenWithOperationUncertain");
+            token.ThrowIfCancellationRequested();
+            return await mutate();
         }
         finally { _gate.Release(); }
     }
@@ -459,7 +502,7 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
                     if (review.Generation != reviewGeneration || !(enabled ? review.CanAccept && review.IsQuarantined : review.CanReject))
                         throw new InvalidOperationException("OpenWithStaleReview");
                 }
-                else if (enabled && (baseline.PendingIsolations.ContainsKey(path)
+                else if (protectionWorkflowEnabled && enabled && (baseline.PendingIsolations.ContainsKey(path)
                     || baseline.Reviews.GetValueOrDefault(path) is "New" or "Changed" or "ReRegistered" or "IsolationFailed"))
                     throw new InvalidOperationException("OpenWithReviewRequired");
                 if (isolationStatus is not null && baseline.PendingIsolations.GetValueOrDefault(path) != isolationStatus)
@@ -487,7 +530,7 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
                 {
                     var updated = SpecialMenuService.SetOpenWithEnabled(item, enabled, context);
                     CompleteVisibility(state, baseline, path, updated, saved, context);
-                    return Decorate(updated, context, state);
+                    return protectionWorkflowEnabled ? Decorate(updated, context, state) : updated;
                 }
             }, true, CancellationToken.None);
         }
@@ -495,7 +538,7 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
         {
             // The durable journal survives failures of either registry mutation or the final state save.
             // Reconciliation is read-only with respect to the registry; never retry the write here.
-            try { await ReconcileVisibilityIntentsAsync(context, CancellationToken.None); }
+            try { await ReconcileVisibilityIntentsAsync(context, CancellationToken.None, protectionWorkflowEnabled ? null : path); }
             catch (Exception ex) { logger.LogFireAndForget(RuntimeLogLevel.Warning, $"OpenWithDecisionUncertain: Path={path}, Error={ex.Message}"); }
             throw;
         }
@@ -523,7 +566,8 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
         }
     }
 
-    private Task<IReadOnlyList<SpecialMenuEntry>> ReconcileVisibilityIntentsAsync(BackendUserContext context, CancellationToken token)
+    private Task<IReadOnlyList<SpecialMenuEntry>> ReconcileVisibilityIntentsAsync(BackendUserContext context,
+        CancellationToken token, string? onlyPath = null)
         => store.WithOpenWithAsync<IReadOnlyList<SpecialMenuEntry>>(state =>
         {
             var completed = new List<SpecialMenuEntry>();
@@ -531,11 +575,15 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
             foreach (var (path, intent) in baseline.VisibilityIntents.ToArray())
             {
                 token.ThrowIfCancellationRequested();
-                OpenWithRegistration.ValidatePath(path, context);
+                if (onlyPath is not null && !path.Equals(onlyPath, StringComparison.OrdinalIgnoreCase)) continue;
                 lock (OpenWithRegistration.Sync)
                 {
                     SpecialMenuEntry current;
-                    try { current = SpecialMenuService.ReadOpenWithRegistration(path, context); }
+                    try
+                    {
+                        OpenWithRegistration.ValidatePath(path, context);
+                        current = SpecialMenuService.ReadOpenWithRegistration(path, context);
+                    }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
                     { continue; }
                     if (Generation(current) == intent.BeforeGeneration)

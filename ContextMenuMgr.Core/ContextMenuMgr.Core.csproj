@@ -21,7 +21,7 @@
     <EmbeddedResource Include="Resources\GuidInfosDic.ini" LogicalName="ContextMenuMgr.Core.Resources.GuidInfosDic.ini" Condition="'$(PortableSingleFile)' == 'true'" />
     <InternalsVisibleTo Include="ContextMenuManagerPlus.Service" />
     <InternalsVisibleTo Include="ContextMenuMgr.Tests" />
-    <InternalsVisibleTo Include="ContextMenuManagerPlus" Condition="'$(BackendHostingMode)' == 'InProcess'" />
+    <InternalsVisibleTo Include="ContextMenuManagerPlus.Portable" Condition="'$(BackendHostingMode)' == 'InProcess'" />
   </ItemGroup>
 
 </Project>

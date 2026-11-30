@@ -24,6 +24,8 @@ internal sealed class PortableInteractiveUser : IDisposable
     private const uint TokenDuplicate = 0x0002;
     private const uint TokenImpersonate = 0x0004;
     private const uint TokenQuery = 0x0008;
+    private const uint TokenAdjustDefault = 0x0080;
+    private const uint TokenAdjustSessionId = 0x0100;
     private const uint ProcessQueryLimitedInformation = 0x1000;
     private const int ErrorInsufficientBuffer = 122;
     private const int KeyRead = 0x20019;
@@ -84,7 +86,11 @@ internal sealed class PortableInteractiveUser : IDisposable
             throw LastError("Open the desktop shell access token");
         using (shellToken)
         {
-            if (!DuplicateTokenEx(shellToken, TokenAssignPrimary | TokenDuplicate | TokenImpersonate | TokenQuery,
+            // CreateProcessWithTokenW also needs these adjustment rights on the
+            // primary-token handle on current Windows builds; without them it
+            // returns ERROR_ACCESS_DENIED even though the documented rights exist.
+            if (!DuplicateTokenEx(shellToken,
+                    TokenAssignPrimary | TokenDuplicate | TokenImpersonate | TokenQuery | TokenAdjustDefault | TokenAdjustSessionId,
                     IntPtr.Zero, 2 /* SecurityImpersonation */, 1 /* TokenPrimary */, out var token))
                 throw LastError("Retain the desktop user's token");
             try
@@ -200,7 +206,10 @@ internal sealed class PortableInteractiveUser : IDisposable
             throw new InvalidOperationException("Deep Analysis is unavailable because the verified desktop user session has ended.");
         var commandLine = new StringBuilder(QuoteArgument(executablePath));
         foreach (var argument in arguments) commandLine.Append(' ').Append(QuoteArgument(argument));
-        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = "winsta0\\default" };
+        // Inherit the frontend's interactive window station and desktop. When
+        // lpDesktop is explicit, CreateProcessWithTokenW does not add the
+        // target user's access to those objects for us.
+        var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
         if (!CreateEnvironmentBlock(out var environment, _token, inherit: false))
             throw LastError("Create the desktop user's process environment");
         ProcessInformation processInfo;

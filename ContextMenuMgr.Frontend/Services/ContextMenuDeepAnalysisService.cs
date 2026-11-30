@@ -16,6 +16,7 @@ public sealed class ContextMenuDeepAnalysisService
     private const uint GenericRead = 0x80000000;
     private const uint FileShareRead = 0x00000001;
     private const uint OpenExisting = 3;
+    private const uint FileFlagOverlapped = 0x40000000;
     private const uint OpenReparsePoint = 0x00200000;
     private const int NativeAccessViolationExitCode = -1073741819;
     private const int StackBufferOverrunExitCode = -1073740791;
@@ -505,7 +506,7 @@ public sealed class ContextMenuDeepAnalysisService
     private static async Task<string> TryReadResultFileAsync(string resultPath, CancellationToken cancellationToken)
     {
         using var handle = OpenFileWithoutFollowingReparsePoints(resultPath, GenericRead, FileShareRead,
-            IntPtr.Zero, OpenExisting, 0x00000080 | OpenReparsePoint, IntPtr.Zero);
+            IntPtr.Zero, OpenExisting, 0x00000080 | FileFlagOverlapped | OpenReparsePoint, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             var error = Marshal.GetLastWin32Error();

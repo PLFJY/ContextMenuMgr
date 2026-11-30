@@ -17,13 +17,18 @@ public sealed class FrontendSettingsService
 
     private readonly string _settingsPath;
     private readonly RuntimeDataAclRepairClient? _aclRepairClient;
+    private readonly Action? _ensureWritable;
     private readonly Lock _syncRoot = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FrontendSettingsService"/> class.
     /// </summary>
     public FrontendSettingsService(RuntimeDataAclRepairClient aclRepairClient)
+#if CONTEXTMENUMGR_IN_PROCESS
+        : this(aclRepairClient, RuntimePaths.SettingsPath, ensureWritable: PortableServiceStartup.EnsureStoppedForPortable)
+#else
         : this(aclRepairClient, RuntimePaths.SettingsPath, migrateLegacySettings: true)
+#endif
     {
     }
 
@@ -34,10 +39,12 @@ public sealed class FrontendSettingsService
     public FrontendSettingsService(
         RuntimeDataAclRepairClient? aclRepairClient,
         string settingsPath,
-        bool migrateLegacySettings = false)
+        bool migrateLegacySettings = false,
+        Action? ensureWritable = null)
     {
         _aclRepairClient = aclRepairClient;
         _settingsPath = settingsPath;
+        _ensureWritable = ensureWritable;
         if (migrateLegacySettings)
         {
             TryMigrateLegacySettings();
@@ -360,6 +367,12 @@ public sealed class FrontendSettingsService
             SettingsChanged?.Invoke(this, EventArgs.Empty);
             return;
         }
+        catch (PortableServiceConflictException ex)
+        {
+            LastSaveError = ex.Message;
+            FrontendDebugLog.Warning("FrontendSettingsService", ex.Message);
+            return;
+        }
         catch (Exception ex) when (IsRuntimeDataAccessException(ex))
         {
             FrontendDebugLog.Error("FrontendSettingsService", ex, $"Saving settings failed due to runtime data access. Path={_settingsPath}");
@@ -400,6 +413,7 @@ public sealed class FrontendSettingsService
 
     private void SaveCore(bool updateLifecycle)
     {
+        _ensureWritable?.Invoke();
         var directory = Path.GetDirectoryName(_settingsPath);
         if (!string.IsNullOrWhiteSpace(directory))
         {

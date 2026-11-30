@@ -2,6 +2,7 @@
 using System.IO;
 using System.ComponentModel;
 using System.Security;
+using ContextMenuMgr.Backend.Services;
 using ContextMenuMgr.Contracts;
 
 namespace ContextMenuMgr.Frontend.Services;
@@ -48,21 +49,108 @@ internal static class InProcessBootstrap
 #endif
     }
 
-    public static void Prepare()
+    public static bool TryPrepare(Func<bool> confirmServiceStop, Func<Exception, bool> retryServiceStop,
+        Func<int, bool> confirmApprovalConversion)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                if (_user is not null) return true;
+                if (!RuntimeHosting.IsInProcess || RuntimePaths.PackageKind != RuntimePackageKind.Portable)
+                    throw new InvalidOperationException("The local Portable startup checks require the dedicated In-process build.");
+
+                _verifiedDataRootPath = VerifyDataRoot();
+                _user = PortableInteractiveUser.Resolve();
+                var machineGuid = RuntimeIdentityFingerprint.ReadMachineGuid();
+                if (string.IsNullOrWhiteSpace(machineGuid))
+                    throw new InvalidOperationException("The Windows machine identity could not be verified. Portable will not inspect or migrate persistent state.");
+                var hostFingerprint = RuntimeIdentityFingerprint.Compute(machineGuid, _user.Context.Sid);
+                using var currentProcess = System.Diagnostics.Process.GetCurrentProcess();
+                if (currentProcess.ProcessName.Equals("ContextMenuManagerPlus", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Use the Portable executable name ContextMenuManagerPlus.Portable.exe. Old services can terminate processes named ContextMenuManagerPlus.exe.");
+                if (!PortableServiceTransition.Prepare(confirmServiceStop, retryServiceStop))
+                {
+                    _user.Dispose();
+                    _user = null;
+                    return false;
+                }
+
+                var dataInspection = PortableLegacyDataInspector.Inspect(_verifiedDataRootPath, hostFingerprint);
+                if (dataInspection.BlocksWritableStartup)
+                    throw new InvalidOperationException(dataInspection.HasStartupTransaction
+                        ? "Portable found an unfinished legacy startup transaction in Data. Recover it before opening writable Data."
+                        : $"Portable could not verify its Data files. {string.Join(" ", dataInspection.Issues)}");
+
+                if (PortableApprovalMigration.IsRequired(dataInspection))
+                {
+                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
+                    if (!confirmApprovalConversion(dataInspection.PendingClassicApprovals))
+                    {
+                        _user.Dispose();
+                        _user = null;
+                        return false;
+                    }
+                    // The existing lifecycle mutex coordinates rechecking with
+                    // bootstrap operations used by released Service hosts.
+                    using var lifecycle = ServiceLifecycleLease.Acquire(TimeSpan.FromSeconds(2));
+                    PortableServiceStartup.EnsureStoppedForPortable();
+                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
+                    PortableApprovalMigration.RecoverInterrupted(_verifiedDataRootPath, hostFingerprint);
+                    var user = _user;
+                    var dataRoot = _verifiedDataRootPath;
+                    using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                    Task.Run(() => ConvertDetachedApprovalsAsync(dataRoot, hostFingerprint, dataInspection, user, budget.Token))
+                        .GetAwaiter().GetResult();
+                }
+                else
+                {
+                    PortableServiceStartup.EnsureStoppedForPortable();
+                    PortableApprovalMigration.RecoverInterrupted(_verifiedDataRootPath, hostFingerprint);
+                }
+                PortableServiceStartup.EnsureStoppedForPortable();
+                return true;
+            }
+        }
+        catch
+        {
+            _user?.Dispose();
+            _user = null;
+            throw;
+        }
+    }
+
+    private static async Task ConvertDetachedApprovalsAsync(string dataRoot, string fingerprint,
+        PortableLegacyDataInspection inspection, PortableInteractiveUser user, CancellationToken cancellationToken)
+    {
+        var logger = new FileLogger(Path.Combine(dataRoot, "Logs", "backend.log"));
+        var identity = new RuntimeHostIdentityProvider(logger, () => user.TryGetContext()?.Sid);
+        var state = new ContextMenuStateStore(Path.Combine(dataRoot, "context-menu-state.json"), logger, identity);
+        var catalog = new ContextMenuRegistryCatalog(logger, state,
+            new RegistryBackupService(Path.Combine(dataRoot, "DeletedBackups"), logger, identity),
+            new BackendProtectionSettingsStore(Path.Combine(dataRoot, "backend-protection-settings.json"), logger),
+            new WindowsRegistryProtectionTargetAccessor(), tryOpenFrontendClassesRoot: user.TryOpenClassesRoot,
+            useFrontendClassesRootForMetadata: true);
+        var context = user.TryGetContext() ?? throw new InvalidOperationException("The verified interactive user is no longer available.");
+        try
+        {
+            if (catalog.HasContinuousProtectionAcl(context))
+                await logger.LogAsync("Legacy continuous registry protection remains. Its ACLs were preserved. Affected operations will report the protected registry root.", cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or Win32Exception)
+        {
+            await logger.LogAsync(RuntimeLogLevel.Warning, $"Legacy protection could not be verified: {ex.Message}", cancellationToken);
+        }
+        var result = await PortableApprovalMigration.ConvertDetachedAsync(dataRoot, fingerprint, inspection, catalog, context, cancellationToken);
+        await logger.LogAsync($"PortableApprovalMigration: Converted={result.Converted}, Unresolved={result.Unresolved}.", CancellationToken.None);
+    }
+
+    public static void Release()
     {
         lock (Gate)
         {
-            if (_user is not null) return;
-            if (!RuntimeHosting.IsInProcess || RuntimePaths.PackageKind != RuntimePackageKind.Portable)
-                throw new InvalidOperationException("The local Portable startup checks require the dedicated In-process build.");
-
-            _verifiedDataRootPath = VerifyDataRoot();
-            var serviceState = PortableServiceStartup.Observe(
-                Path.Combine(AppContext.BaseDirectory, "ContextMenuManagerPlus.Service.exe"));
-            if (serviceState != PortableServiceRegistrationState.Absent)
-                throw new InvalidOperationException($"A Windows Service registration for Context Menu Manager Plus is present or unresolved ({serviceState}). Resolve it before starting In-process Portable. The runtime will not take over its state or registry work.");
-
-            _user = PortableInteractiveUser.Resolve();
+            _user?.Dispose();
+            _user = null;
         }
     }
 
@@ -75,45 +163,13 @@ internal static class InProcessBootstrap
         var directory = new DirectoryInfo(root);
         if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
         {
-            if (!IsExpectedScoopPersistenceTarget(directory))
+            var persistentTarget = PortableDataOwnershipPolicy.ResolveScoopPersistenceTarget(root);
+            if (persistentTarget is null)
                 throw new InvalidOperationException("The application Data reparse point is not the matching Scoop package's persistent Data directory.");
-            return Path.GetFullPath(directory.ResolveLinkTarget(returnFinalTarget: true)!.FullName);
+            return persistentTarget;
         }
         return root;
     }
 
-    private static bool IsExpectedScoopPersistenceTarget(DirectoryInfo dataDirectory)
-    {
-        try
-        {
-            // Data is directly beside the executable in apps/<package>/<version or current>.
-            var packageDirectory = dataDirectory.Parent?.Parent;
-            var appsDirectory = packageDirectory?.Parent;
-            if (packageDirectory is null || !string.Equals(appsDirectory?.Name, "apps", StringComparison.OrdinalIgnoreCase)
-                || (!string.Equals(packageDirectory.Name, "contextmenumgrplus", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(packageDirectory.Name, "contextmenumgrplus-beta", StringComparison.OrdinalIgnoreCase)))
-                return false;
-
-            var scoopRoot = appsDirectory!.Parent;
-            if (scoopRoot is null) return false;
-            var expectedTarget = Path.GetFullPath(Path.Combine(scoopRoot.FullName, "persist", packageDirectory.Name, "Data"));
-            var target = dataDirectory.ResolveLinkTarget(returnFinalTarget: true);
-            if (target is null || !string.Equals(Path.GetFullPath(target.FullName), expectedTarget, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            // Only the version's Data entry may be a reparse point; persistence parents must be ordinary directories.
-            for (var current = new DirectoryInfo(expectedTarget); current is not null; current = current.Parent)
-            {
-                if (!current.Exists || (current.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-                if (string.Equals(Path.GetFullPath(current.FullName), Path.GetFullPath(scoopRoot.FullName), StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            return false;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return false;
-        }
-    }
 }
 #endif

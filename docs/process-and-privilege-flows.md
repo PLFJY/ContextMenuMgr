@@ -21,6 +21,8 @@ B/C 的命令、SCM/启动策略和通知完整说明见[生命周期](runtime-l
 
 此宿主将 `PipeCommand` 显式路由为本地宿主操作、共享 Dispatcher 操作或结构化拒绝；不回退到 Service Pipe。Continuous protection、approval、WPS/OpenWith 审核、TrayHost、自启动、Service 生命周期及废弃命令均不可用；普通菜单改动、GUID block、ShellNew 持久顺序锁、Win11、OpenWith 普通管理、删除/恢复和图标修复仍按实际实现保留。详细能力清单及通知/取消/生命周期语义见[Portable 重构基线](portable-refactoring-baseline.md#G2-实现与验证)。
 
+G4 在 Portable 单实例 ownership 后、Frontend Settings/Core 初始化前只查询固定 SCM 服务状态。运行时经用户确认发送普通 Stop 并复核最终状态。Portable 使用独立进程名避免 v1.8.1 的按名回收。后续 Core 请求和关键文件写入复查 SCM。服务暂停不表示持续保护 ACL 可以移除。详见[运行时生命周期](runtime-lifecycle.md#portable-与已注册-service-共存)。
+
 In-process Core 已把保留 token 打开的用户合并 Classes root 传入经典菜单、级联菜单、Win11 CommandStore、SendTo 图标、DragDrop 与 GUID Block 的用户敏感元数据解析；DragDrop 的机器注册与写入明确使用 HKLM Classes。Service/default 仍保留进程 `Registry.ClassesRoot` 语义。仍需 Windows 集成验证 `RegOpenUserClassesRoot` 的实际 precedence、跨账户 UAC 下的用户覆盖及每项物理写入来源；环境变量展开与 LocalSystem 不可替代权限也需单独验收。源码适配不能替代这些验证。详细文件与 G3 前置项见[Portable 基线](portable-refactoring-baseline.md#G2-实现与验证)。
 
 本地 Detailed Edit 在前端按物理根构造请求。HKLM 不携带 SID，HKCU 由本地宿主绑定到原交互 SID，HKU 的显式根必须对应同一 SID。字典内两条 HKCR 写入都是 Notepad++ CLSID 的 `Settings`（`Title` 和 `ShowIcon`）。宿主先读取原用户的合并 Classes 和原用户、机器的物理来源，优先沿用可见的用户 Settings，否则沿用可见的机器 Settings。缺少 Settings 时，仅当合并视图中可见的 CLSID 只有一个物理归属才允许创建；无法确认来源、值不一致和未列明的 HKCR 规则明确拒绝。共享写入接收解析后的 HKU 或 HKLM 路径。Service 的请求格式和写入规则保持原样。 [本地目标解析](../ContextMenuMgr.Frontend/Services/DetailedEditRegistryTarget.cs)、[Windows Classes 合并视图](https://learn.microsoft.com/windows/win32/sysinfo/merged-view-of-hkey-classes-root)
@@ -53,7 +55,7 @@ ShellNew 的 `FrontendUserClassesRoot` 在同步退出即恢复的服务 scope �
 
 **现有授权缺口。** `SetDetailedEditRuleValue` 仍直接传递请求内的 `RulePath` 和 `RuleUserSid`。Catalog 接受 HKCR、HKLM 和 HKU 物理根，HKCU 分支也由该 DTO SID 选 hive；此路线缺少调用者 SID 与允许写入规则的服务端绑定。Frontend 自身的规则检查无法约束其它已认证 Pipe 调用者。G1 保留既有协议和行为；该授权问题需单独处理，供 G2 使用可复用分发前须确定可信目标来源。 [分发](../ContextMenuMgr.Core/Execution/BackendRequestDispatcher.cs)、[详细编辑写入](../ContextMenuMgr.Core/Services/ContextMenuRegistryCatalog.cs)
 
-`RequestPortableExit` 是追加的窄生命周期命令，不改变普通 `RequestShutdown`。只接受该 Portable 目录 Frontend EXE 的活进程，Pipe SID、进程 token SID 与实际 Session 必须一致；PID、路径、SID、包类型不取自 DTO，也没有用户/Session fallback。持有客户端进程句柄防 PID 复用，运行期固定的前端文件身份防换名替换；TrayHost 和任意认证本地客户端不能申请自动删除。产品还保守检查其它登录 Session、Frontend/TrayHost 和所有活动 Pipe 消费者；只有调用 Frontend 自己的连接或原生已确认断开的连接可共存，未知消费者拒绝退出。检查与新连接 admission 共用 gate，接受退出后不再接收新业务连接，避免验证与删除之间引入新消费者。实际 DeleteService 在已退出 Pipe impersonation 的 LocalSystem 进程执行，并再次核对线程身份。只允许自身固定 ServiceName，完整顺序和 SCM/policy 核对见[生命周期](runtime-lifecycle.md#portable-自动移除-scm-注册)。此窄链路 A 例外不提供任意服务卸载 API，也不扩大 Pipe ACL 或替代链路 B 的显式维护命令。
+`RequestPortableExit` 是追加的窄生命周期命令，不改变普通 `RequestShutdown`。只接受该 Portable 目录 Frontend EXE 的活进程，Pipe SID、进程 token SID 与实际 Session 必须一致；PID、路径、SID、包类型不取自 DTO，也没有用户/Session fallback。持有客户端进程句柄防 PID 复用，运行期固定的前端文件身份防换名替换；TrayHost 和任意认证本地客户端不能申请自动删除。产品还保守检查其它登录 Session、Frontend/TrayHost 和所有活动 Pipe 消费者；只有调用 Frontend 自己的连接或原生已确认断开的连接可共存，未知消费者拒绝退出。检查与新连接 admission 共用 gate，接受退出后不再接收新业务连接，避免验证与删除之间引入新消费者。实际 DeleteService 在已退出 Pipe impersonation 的 LocalSystem 进程执行，并再次核对线程身份。只允许自身固定 ServiceName，完整顺序和 SCM/policy 核对见[生命周期](runtime-lifecycle.md#旧服务式-portable-zip-的自动移除-scm-注册)。此窄链路 A 例外不提供任意服务卸载 API，也不扩大 Pipe ACL 或替代链路 B 的显式维护命令。
 
 [PipeCommand](../ContextMenuMgr.Contracts/PipeCommand.cs) 以枚举数值传输，当前使用默认 System.Text.Json，没有通用协议版本协商。新增命令追加，不能插入/重排既有值。新增字段考虑缺失/null/旧客户端语义；未知或缺必需字段由服务失败响应，不允许拆成有部分成功风险的兼容写循环。`PipeResponse.Success/Message/ErrorCode` 与 `Item/Items/SpecialItem` 是不同证据，成功需要子系统实际读回/保存；不能把空 payload 当权威状态。
 

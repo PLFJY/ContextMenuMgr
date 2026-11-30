@@ -688,6 +688,28 @@ public sealed class ServiceLifecycleTests
     }
 
     [Fact]
+    public void HashedRuntimeFileRemainsPinnedAgainstWriteAndReplacement()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-PinnedHash-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "service.dll");
+        try
+        {
+            File.WriteAllBytes(path, "original"u8.ToArray());
+            using (var files = new PortableRuntimeIdentity())
+            {
+                var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("original"u8));
+                Assert.Equal(expected, files.PinAndHash(path, maximumBytes: 1024));
+                Assert.ThrowsAny<IOException>(() => File.WriteAllText(path, "modified"));
+                Assert.ThrowsAny<IOException>(() => File.Move(path, path + ".replaced"));
+            }
+            File.Move(path, path + ".replaced");
+            Assert.Equal("original", File.ReadAllText(path + ".replaced"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void FailedSettingsSaveRestoresEffectiveLifecycleSnapshot()
     {
         var path = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-Settings-" + Guid.NewGuid().ToString("N") + ".json");

@@ -262,7 +262,10 @@ public sealed class SpecialMenuService
                 SpecialMenuKind.SendTo when request.SendToCreate is not null => CreateSendTo(request.SendToCreate, RequireUserContext(userContext)),
                 SpecialMenuKind.WinX when request.WinXCreateGroup is not null => CreateWinXGroup(request.WinXCreateGroup, RequireUserContext(userContext)),
                 SpecialMenuKind.WinX when request.WinXCreateEntry is not null => CreateWinXEntry(request.WinXCreateEntry, RequireUserContext(userContext)),
-                SpecialMenuKind.OpenWith when request.OpenWithCreate is not null => CreateOpenWith(request.OpenWithCreate, RequireUserContext(userContext), cancellationToken),
+                SpecialMenuKind.OpenWith when request.OpenWithCreate is { } create =>
+                    await RunOpenWithMutationAsync(RequireUserContext(userContext),
+                        context => GetOpenWithCreatePath(create.TargetPath.Trim().Trim('"'), context),
+                        context => CreateOpenWith(create, context, cancellationToken), cancellationToken),
                 SpecialMenuKind.DragDrop when request.DragDropCreate is not null => CreateDragDrop(request.DragDropCreate, userContext),
                 SpecialMenuKind.CommandStore when request.SpecialItem is not null => CreateCommandStore(request.SpecialItem, userContext),
                 SpecialMenuKind.GuidBlock when request.GuidBlockCreate is not null => CreateGuidBlock(request.GuidBlockCreate, userContext),
@@ -303,7 +306,10 @@ public sealed class SpecialMenuService
                 SpecialMenuKind.ShellNew when request.ShellNewUpdate is not null => UpdateShellNew(request.ShellNewUpdate, RequireUserContext(userContext)),
                 SpecialMenuKind.SendTo when request.SendToUpdate is not null => UpdateSendTo(request.SendToUpdate, RequireUserContext(userContext)),
                 SpecialMenuKind.WinX when request.WinXUpdateEntry is not null => UpdateWinXEntry(request.WinXUpdateEntry, RequireUserContext(userContext)),
-                SpecialMenuKind.OpenWith when request.OpenWithUpdate is not null => UpdateOpenWith(request.OpenWithUpdate, RequireUserContext(userContext), cancellationToken),
+                SpecialMenuKind.OpenWith when request.OpenWithUpdate is { } update =>
+                    await RunOpenWithMutationAsync(RequireUserContext(userContext),
+                        _ => GetOpenWithAppPath(DecodeId(update.Id)),
+                        context => UpdateOpenWith(update, context, cancellationToken), cancellationToken),
                 SpecialMenuKind.DragDrop when request.DefaultDropEffect is not null => UpdateDefaultDropEffect(request.DefaultDropEffect.Value, userContext),
                 SpecialMenuKind.InternetExplorer when request.IeMenuUpdate is not null => UpdateIe(request.IeMenuUpdate, GetPortableUserContext(userContext)),
                 SpecialMenuKind.CommandStore when request.SpecialItem is not null => UpdateCommandStore(request.SpecialItem, userContext),
@@ -355,7 +361,9 @@ public sealed class SpecialMenuService
                     deletedPath = SoftDeleteRegistryTree(item.RegistryPath, logger: _logger);
                     break;
                 case SpecialMenuKind.OpenWith:
-                    var deletedRegistration = DeleteOpenWith(item, RequireUserContext(userContext));
+                    var deletedRegistration = await RunOpenWithMutationAsync(RequireUserContext(userContext),
+                        context => GetValidatedOpenWithAppPath(item, context),
+                        context => DeleteOpenWith(item, context), cancellationToken);
                     ShellChangeNotifier.NotifyAssociationsChanged();
                     return Success("Open With Applications registration soft-deleted and verified.", deletedRegistration, operationId);
                 case SpecialMenuKind.GuidBlock:
@@ -443,7 +451,9 @@ public sealed class SpecialMenuService
                     RestoreSoftDeletedRegistryTree(item.RegistryPath, logger: _logger);
                     break;
                 case SpecialMenuKind.OpenWith:
-                    var restored = RestoreOpenWith(item, RequireUserContext(userContext));
+                    var restored = await RunOpenWithMutationAsync(RequireUserContext(userContext),
+                        context => GetValidatedOpenWithAppPath(item, context),
+                        context => RestoreOpenWith(item, context), cancellationToken);
                     ShellChangeNotifier.NotifyAssociationsChanged();
                     return Success("Open With Applications registration restored and verified.", restored, operationId);
                 case SpecialMenuKind.SendTo:
@@ -501,7 +511,12 @@ public sealed class SpecialMenuService
                     DeleteRegistryTree(item.RegistryPath + DeletedSuffix, logger: _logger);
                     break;
                 case SpecialMenuKind.OpenWith:
-                    PurgeOpenWith(item, RequireUserContext(userContext));
+                    await RunOpenWithMutationAsync(RequireUserContext(userContext),
+                        context => GetValidatedOpenWithAppPath(item, context), context =>
+                        {
+                            PurgeOpenWith(item, context);
+                            return true;
+                        }, cancellationToken);
                     break;
                 case SpecialMenuKind.SendTo:
                 {
@@ -2746,6 +2761,21 @@ public sealed class SpecialMenuService
         return string.IsNullOrWhiteSpace(targetFileName) ? appName : targetFileName;
     }
 
+    private Task<T> RunOpenWithMutationAsync<T>(BackendUserContext context, Func<BackendUserContext, string> path,
+        Func<BackendUserContext, T> mutate, CancellationToken cancellationToken)
+        => OpenWithMonitoring is { LocalRegistrationRecoveryEnabled: true } monitoring
+            ? monitoring.RunLocalRegistrationMutationAsync(path(context), context,
+                () => Task.FromResult(mutate(context)), cancellationToken)
+            : Task.FromResult(mutate(context));
+
+    private static string GetOpenWithCreatePath(string targetPath, BackendUserContext context)
+    {
+        var appName = Path.GetFileName(targetPath);
+        if (string.IsNullOrWhiteSpace(appName) || !appName.Contains('.', StringComparison.Ordinal))
+            throw new InvalidOperationException("Open With application keys require a filename with an extension.");
+        return $@"HKEY_USERS\{context.Sid}\{UserClassesPath}\{ApplicationsPath}\{SanitizeKeyName(appName)}";
+    }
+
     private static SpecialMenuEntry CreateOpenWith(OpenWithCreateRequest request, BackendUserContext context, CancellationToken cancellationToken)
     {
         lock (OpenWithRegistration.Sync)
@@ -2764,13 +2794,7 @@ public sealed class SpecialMenuService
                 throw new FileNotFoundException("The selected application was not found.", targetPath);
             }
 
-            var appName = Path.GetFileName(targetPath);
-            if (string.IsNullOrWhiteSpace(appName) || !appName.Contains('.', StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException("Open With application keys require a filename with an extension.");
-            }
-
-            var appPath = $@"HKEY_USERS\{context.Sid}\{UserClassesPath}\{ApplicationsPath}\{SanitizeKeyName(appName)}";
+            var appPath = GetOpenWithCreatePath(targetPath, context);
             OpenWithRegistration.ValidatePath(appPath, context);
             using var existingApp = OpenWithRegistration.Open(appPath);
             if (existingApp is not null)
@@ -2891,7 +2915,7 @@ public sealed class SpecialMenuService
         return normalized[..shellIndex];
     }
 
-    private static string GetValidatedOpenWithAppPath(SpecialMenuEntry item, BackendUserContext context)
+    internal static string GetValidatedOpenWithAppPath(SpecialMenuEntry item, BackendUserContext context)
     {
         var commandPath = item.RegistryPath ?? DecodeId(item.Id);
         if (!item.Id.StartsWith("OpenWith:", StringComparison.OrdinalIgnoreCase))

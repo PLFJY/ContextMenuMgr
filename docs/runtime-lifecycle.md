@@ -8,7 +8,7 @@
 
 宿主在 `BackendCore` 组装后将同一个 catalog 和 OpenWith coordinator 接到 monitor，再接 Pipe 的分发与通知，最后创建用户 Session launcher。Pipe 先启动，持续监控随后启动。Installer 与现有 Portable ZIP 均使用这个宿主，Portable 专用退出依旧由实际 Pipe 连接和 SCM 所有权授权。
 
-G2 验证构建由 `BackendHostingMode=InProcess` 在编译期选择，默认仍为 `Service`；不得根据 `RuntimePackageKind.Portable` 推断宿主，因为历史 Portable ZIP 仍需 Service。In-process Frontend 在初始化 RuntimePaths/DI 前验证本地 Portable Data、排除未解决的服务注册并建立原交互用户 token，再持有唯一 local Core/transport 实例。它不创建 SCM 服务、Pipe server、monitor、WTS launcher 或 TrayHost。通知 readiness 为本地状态；Explorer 重启只针对已验证 Session，启动本地宿主不触碰注册表保护策略和旧服务。
+In-process 由 `BackendHostingMode=InProcess` 在编译期选择，默认仍为 Service。历史 Portable ZIP 沿用 Service 宿主。In-process 不创建 SCM 服务、Pipe server、monitor、WTS launcher 或 TrayHost。启动顺序与服务状态检查见[Portable 运行时与服务暂停](#portable-与已注册-service-共存)。
 
 关闭主窗口即关闭应用。在 ServiceProvider disposal 时先阻止 transport 新请求，再等待已接纳操作结束并释放 runtime/state、logger 和用户 token，最多等待 15 秒；超时明确记为未确认，不能视为操作已回滚。该策略不发送 `RequestShutdown`/`RequestPortableExit`，不停止已有服务。旧 Service 托管安装与 Portable ZIP 的关闭事务保持原路径。实现和验证限制见[Portable 重构基线](portable-refactoring-baseline.md#G2-实现与验证)。
 
@@ -113,7 +113,9 @@ TrayHost 是每用户进程，因为托盘图标、通知和通知点击激活�
 
 `FrontendCloseLifecyclePolicy` 只用 `KeepBackgroundAfterClose` 决定本次是否保留 Backend/TrayHost，不受下次登录的 AutoStart 意图覆盖。App 使用显式 ShutdownMode，在窗口实际 `Closed` 后 await 退出流程，防止取消的 Closing 提前停服；Portable 先以约 800 ms 总预算请求并等待本目录、本 Session TrayHost 退出，再以约三秒预算发送 Backend 请求，最后 Shutdown/释放 IPC；Installer 保留 Backend→TrayHost 顺序及各约 800 ms 请求预算。Portable 使用独立 `RequestPortableExit`，Installer 仍使用普通 `RequestShutdown`。服务控制关闭、系统 SessionEnding、secondary instance 和致命异常不发送 Portable 自动卸载请求。设置事务进行中取消普通窗口关闭，防止提升操作与退出交错；不能由响应或请求超时推断物理退出。keep-frontend marker 仍仅用于生命周期协调。
 
-### Portable 自动移除 SCM 注册
+### 旧服务式 Portable ZIP 的自动移除 SCM 注册
+
+本节只描述历史 ZIP 中仍以 Windows Service 托管的 Portable 生命周期。当前 In-process 单文件 Portable 的 SCM 暂停和共存行为见下方[Portable 与已注册 Service 共存](#portable-与已注册-service-共存)；它不使用本节的自动移除或启动策略事务。
 
 实现入口为 [PortableServiceCleanup](../ContextMenuMgr.Backend/Hosting/PortableServiceCleanup.cs)、[PortableExitCaller](../ContextMenuMgr.Backend/Hosting/PortableExitCaller.cs)、[ServiceStopSequence](../ContextMenuMgr.Backend/Hosting/ServiceStopSequence.cs)。**设计约束：仅显式 Portable 包可用**，Installer 即使 JSON 伪造为 true 也不显示、不执行自动移除；显式 uninstall/force-remove 的旧服务名清理和 stop-first 逻辑保持原样。
 
@@ -134,6 +136,16 @@ TrayHost 是每用户进程，因为托盘图标、通知和通知点击激活�
 `PortableServiceCleanup` 日志区分 stage、Win32 error、MarkedForDeletion、AlreadyMarkedForDeletion、Absent、AccessDenied、ShutdownInProgress、ScmUnavailable 和其它失败；`FullyRemovedVerified=False` 是刻意的证据边界。DeleteService 成功仅代表已标记删除，必须等进程结束、Services MMC 等其它服务句柄关闭后再从 SCM 观察 absent 才能确认完整移除。删除失败不删除数据、不改 recovery、不阻止 StopCore。
 
 Portable 重开在 Ping/修复之前通过 [PortableServiceStartup](../ContextMenuMgr.Contracts/PortableServiceStartup.cs) 观察固定服务，前端最多约四秒、bootstrap 安装入口最多约五秒，每次观察关闭句柄并间隔等待。pending/StopPending 超时给出关闭 Services MMC 后重试/重启提示；其它副本或归属不明拒绝自动改注册。随后仍走原有 MOTW 检查、UAC 安装修复、SCM Running 和真实 Pipe Ping 核对。Installer 不走此观察分支。
+
+### Portable 与已注册 Service 共存
+
+In-process 启动先取得单实例 mutex、核对 Data 路径和交互用户，然后查询固定 `ContextMenuManagerPlusService` 的 SCM 状态。不存在或已停止即可继续。正在启动或停止时有界等待。运行或暂停时先征得用户确认，再发送普通 SCM Stop，不停止依赖服务。只有重新查询确认服务已停止或不存在才继续。失败和超时显示实际 Windows 错误或最后状态，用户可重试或取消。启动提示、失败文本和标题使用 `Strings.resx` 英文、简体中文及繁体中文资源，按当前 Windows UI 语言显示；MessageBox 按钮由 Windows 提供本地化标签。注册、ImagePath、启动类型和恢复设置保持原状，Portable 退出不重启服务。主机 x64 SC 已实测确认停服，用户随后报告 Installer 前端可恢复 Backend；当前 SCM 查询仍为 Stopped/Automatic，ImagePath 和 LocalSystem account 与安装值一致。明确取消分支、失败/超时交互及停服后的窗口可见性仍需单独验证。
+
+当前 Backend 与 v1.8.1 都会按 `ContextMenuManagerPlus` 进程名回收前端。旧 `keep-frontend-on-service-stop.marker` 位于 Service 自己的 Data 根，正常停服时读取并删除，已经进入 StopPending 时放置可能太迟。In-process 使用 `ContextMenuManagerPlus.Portable.exe`，避免旧版按名回收。不要将它重命名为历史前端名 `ContextMenuManagerPlus.exe`。现有 Installer 和旧 ZIP 仍使用原名称。
+
+Portable 不轮询服务。Core 请求在入口复查 SCM，状态库加载（可能触发恢复或升级）和提交、设置保存也复查。服务已重启或状态无法确认时拒绝当前操作。这个检查不能阻止旧版在状态读取后启动，也不替代现有原子写入和注册表回滚。
+
+首次构造本地 Core 直接验证 MachineGuid 和原交互 SID。状态库在第一次加载才检查持久身份，并沿既有路径隔离外来 Data。Legacy 审批转换另行要求匹配持久指纹和用户确认，实施与恢复见[运行时数据](runtime-data-and-logging.md#installer-与-portable-迁移)。
 
 ### Portable 启动策略事务
 

@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace ContextMenuMgr.Backend.Hosting;
+namespace ContextMenuMgr.Contracts;
 
 // Pin each ancestor against rename and open the final object without following
 // a reparse point. Keep these handles until the privileged operation completes.
-internal sealed class PortableRuntimeIdentity : IDisposable
+public sealed class PortableRuntimeIdentity : IDisposable
 {
     private readonly List<SafeFileHandle> _handles = [];
 
@@ -21,7 +22,25 @@ internal sealed class PortableRuntimeIdentity : IDisposable
         while (directories.TryPop(out var directory)) PinObject(directory, directory: true);
     }
 
-    public SafeFileHandle Pin(string path)
+    public SafeFileHandle Pin(string path) => PinFile(path, readContents: false);
+
+    public string PinAndHash(string path, long maximumBytes)
+    {
+        using var stream = OpenPinnedRead(path, maximumBytes);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    public FileStream OpenPinnedRead(string path, long maximumBytes)
+    {
+        var handle = PinFile(path, readContents: true);
+        var borrowed = new SafeFileHandle(handle.DangerousGetHandle(), ownsHandle: false);
+        var stream = new FileStream(borrowed, FileAccess.Read);
+        if (stream.Length <= maximumBytes) return stream;
+        stream.Dispose();
+        throw new IOException("Runtime file exceeds the verification budget.");
+    }
+
+    private SafeFileHandle PinFile(string path, bool readContents)
     {
         var fullPath = Path.GetFullPath(path);
         if (fullPath.StartsWith(@"\\", StringComparison.Ordinal))
@@ -30,12 +49,12 @@ internal sealed class PortableRuntimeIdentity : IDisposable
         for (var directory = Path.GetDirectoryName(fullPath); directory is not null; directory = Path.GetDirectoryName(directory))
             directories.Push(directory);
         while (directories.TryPop(out var directory)) PinObject(directory, directory: true);
-        return PinObject(fullPath, directory: false);
+        return PinObject(fullPath, directory: false, readContents);
     }
 
-    private SafeFileHandle PinObject(string path, bool directory)
+    private SafeFileHandle PinObject(string path, bool directory, bool readContents = false)
     {
-        var handle = CreateFileW(path, 0x80u,
+        var handle = CreateFileW(path, readContents ? 0x80000000u : 0x80u,
             directory ? 3u : 1u, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero);
         if (handle.IsInvalid)
         {
@@ -48,6 +67,8 @@ internal sealed class PortableRuntimeIdentity : IDisposable
             throw new Win32Exception(Marshal.GetLastWin32Error(), "GetFileInformationByHandle");
         if ((info.Attributes & 0x400) != 0 || ((info.Attributes & 0x10) != 0) != directory)
             throw new IOException("Reparse point or unexpected runtime object type.");
+        if (readContents && info.Links != 1)
+            throw new IOException("Runtime file has additional hard links.");
         var finalPath = new StringBuilder(32768);
         var length = GetFinalPathNameByHandleW(handle, finalPath, finalPath.Capacity, 0);
         if (length == 0 || length >= finalPath.Capacity

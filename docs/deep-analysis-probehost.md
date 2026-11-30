@@ -33,7 +33,7 @@ ProbeHost 必须保持边界清晰：
 
 不要把 ProbeHost 当提权链路。它由前端启动，解决的是第三方 COM 隔离和架构匹配，不解决管理员权限。
 
-G2 In-process Portable 的 Frontend 本身已提升，不能直接 `Process.Start` ProbeHost，否则第三方 Shell Extension 会继承管理员令牌。该构建使用经 Explorer/SID/Session/完整性验证的原交互用户 primary token，并以其环境启动所选架构的 ProbeHost；没有合适 token 时分析失败关闭，不回退到提升进程。请求/结果位于 Data 下的每操作私有目录，结果文件拒绝目录和 reparse point，并限制为 4 MiB；取消/超时继续使用现有进程清理路径。此实现仍是进程隔离，不是 COM 安全沙箱。当前已通过构建和测试，真实同账户/跨账户 UAC 下的 COM 激活、重定向输出及超时清理尚待 Windows 集成验证。
+G2 In-process Portable 的 Frontend 本身已提升，不能直接 `Process.Start` ProbeHost，否则第三方 Shell Extension 会继承管理员令牌。该构建使用经 Explorer/SID/Session/完整性验证的原交互用户 primary token，并以其环境启动所选架构的 ProbeHost；没有合适 token 时分析失败关闭，不回退到提升进程。请求/结果位于 Data 下的每操作私有目录，结果文件拒绝目录和 reparse point，并限制为 4 MiB；取消/超时继续使用现有进程清理路径。此实现仍是进程隔离，不是 COM 安全沙箱。G2 阶段已通过构建和测试，但真实 UAC/COM 验收当时尚未完成；G4 的最新同账户 7-Zip 实测见下文，跨账户 UAC 和超时清理仍待验证。
 
 ### G3 单文件 Portable
 
@@ -114,6 +114,7 @@ ProbeHost 在枚举 `HMENU` 时通过 `MENUITEMINFO.hbmpItem` best-effort 读取
 | `SpecificHandlerReturnedNoItems` | handler 成功返回但没有可显示项。 |
 | `ProbeHostNativeCrash` / `ProbeHostNativeAccessViolation` / `ProbeHostStackBufferOverrun` | ProbeHost 被第三方 native 代码拖崩。 |
 | `Timeout` | 超过默认 5 秒或传入超时时间，前端会尝试结束进程。 |
+| `ProbeHostStartFailed` | 未创建分析进程；前端会显示“未执行分析”，日志记录启动 API 和 Windows 错误。此错误不是 ProbeHost 输出格式错误。 |
 | `InvalidProbeHostJson` / `InvalidProbeHostOutput` | ProbeHost 未返回合法 JSON。 |
 
 ## 构建、验证与维护
@@ -125,6 +126,12 @@ Native build、Debug/Release 架构集合、许可与打包规则仅在[构建�
 通过架构检查后，前端在同一个操作范围内创建私有请求目录、序列化请求、启动并等待 ProbeHost。启动抛出异常时返回带 operation ID 的 `ProbeHostStartFailed`，即使没有进程句柄也会尝试清理本次目录。有句柄时，异常和取消路径先尝试结束进程，再释放句柄并清理目录。In-process 启动始终使用原用户的非提升 token。 [分析执行](../ContextMenuMgr.Frontend/Services/ContextMenuDeepAnalysisService.cs)
 
 手验应记录 DLL/ProbeHost PE、实际 sample 类型、模式、进程退出/超时及 result/stderr，对照 SpecificHandler 与 WholeContextMenu；空/自绘图标不得使菜单失败。实际第三方 COM、Explorer 依赖、32/64/ARM64 和卡死/崩溃必须在可恢复 Windows 环境检查，构建和序列化测试不证明具体扩展可探测。
+
+G4 In-process Portable 的同账户 UAC 手验最初在 `CreateProcessWithTokenW` 返回 Win32 错误 5（Access is denied），结果为 `ProbeHostStartFailed`，ProbeHost 尚未执行。生产启动 API 使用经 Explorer/SID/Session/完整性验证的原用户 primary token，并以 `lpDesktop=null` 继承交互桌面。提升诊断确认 `SeImpersonatePrivilege` 已启用；最小化的 Explorer token、提升调用方 token 与系统 `cmd.exe` 测试仍失败。进一步用 `DuplicateTokenEx` 隔离访问掩码后确认，加入 `TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID`（`0x180`）是当前 Windows 环境下 `CreateProcessWithTokenW` 成功所需条件；生产代码已将这两项窄权限加入 duplicate primary token。相同诊断随后成功启动 x64 ProbeHost，ProbeHost 返回并写出合成请求的结构化 `UnsupportedEntryKind` 结果（exit code 2）。这确认了非提升子进程启动路径；不代表真实第三方 COM 已成功。
+
+随后用包含上述修正的新 x64 SC Portable 对 7-Zip 发起实际 Deep Analysis。结果文件被成功读取，前端日志记录 `Success=true`、`ItemCount=1`、`ExitCode=0`；结果窗口显示 `7-Zip / SevenZip`。实测 EXE 为 `artifacts/g4-verification/probehost-result-stream/win-x64-sc/ContextMenuManagerPlus.Portable.exe`，大小 73,023,982 字节，SHA-256 `1106D3417B317EF5861872B7A497DCE9E7D45E4E3A0A47E274D2E8B6ED81BD04`；日志位于该实例 `Data/Logs/frontend-debug.log`。本次使用同账户提升进程，SCM Service 保持 Stopped。之后最终全矩阵 Release 重发的 x64 SC EXE 哈希与此实测一致。维护者后来贴出的错误 5 诊断指向更早的 `final-current-source` Portable（SHA-256 `1773648634FD8102DA5AF80075C48D620E339B433E4D00C680385276B43653AC`），并未传 `-ExtraTokenAccess 384`；该日志没有执行包含 `TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID` 的令牌对照，也未使用已验证的更新产物，不推翻上述成功实测。该成功结果证明本机当前 7-Zip SpecificHandler 路径从 UI、原用户 token、ProbeHost、result file 到结果显示完整成功，不代表所有第三方 COM、WholeContextMenu、跨账户 UAC 或 Explorer 依赖都已验收。
+
+结果读取修正为创建 overlapped 文件句柄，同时保留 no-follow/reparse-point 检查；新增 `DeepAnalysisLifecycleTests.ReadsProbeHostResultFromAsynchronousNoFollowHandle` 覆盖结构化结果读取和操作目录清理。验证命令为 In-process 与 Service 配置下分别运行 `dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:BackendHostingMode=<InProcess|Service> --filter "FullyQualifiedName~DeepAnalysisLifecycleTests" --logger "console;verbosity=minimal"`；各 2 通过、0 失败、0 跳过。同账户提升下的真实 ProbeHost 启动和 7-Zip SpecificHandler 结果显示均已完成主机手验。
 
 修改架构选择、request/result、错误分类、图标/超时清理时更新本文，布局变化同步构建文档；不得将隔离失败修成 Frontend/Backend 直接加载 DLL。
 

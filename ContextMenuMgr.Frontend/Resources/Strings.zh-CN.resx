@@ -833,6 +833,9 @@
   <data name="DeepAnalyzeProtocolFailedText" xml:space="preserve">
     <value>分析进程输出格式异常，无法读取解析结果。</value>
   </data>
+  <data name="DeepAnalyzeStartFailedText" xml:space="preserve">
+    <value>无法启动非提权的分析进程，因此没有执行分析。Windows 返回：{0}</value>
+  </data>
   <data name="DeepAnalyzeDisclaimer" xml:space="preserve">
     <value>以下仅为初步探测结果，可能无法显示右键菜单中实际的文字和图标。没有显示任何菜单项通常也是正常情况，一般无需报告为软件问题。</value>
   </data>
@@ -1700,5 +1703,17 @@
   </data>
   <data name="DocumentIconRepairNoBackupHint" xml:space="preserve">
     <value>没有开启前的图标备份。关闭此开关时会保留现有图标，并记住关闭状态。</value>
+  </data>
+  <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
+    <value>便携版发现旧后台审批留下的 {0} 条待处理记录。能够核实的记录将转为普通菜单记录，保留当前菜单的启用状态、设置和恢复文件。后台保护和审批仍可在安装版中使用。选择“确定”继续，或取消以保留原有数据。</value>
+  </data>
+  <data name="PortableStartupDialogTitle" xml:space="preserve">
+    <value>Context Menu Manager Plus - 便携版</value>
+  </data>
+  <data name="PortableServiceStopPrompt" xml:space="preserve">
+    <value>便携版需要暂时停止 Context Menu Manager Plus 服务。安装版随后可以按需重新启动该服务。选择“确定”停止服务并继续。</value>
+  </data>
+  <data name="PortableServiceStopFailed" xml:space="preserve">
+    <value>便携版未能确认 Windows 服务已停止。Windows 返回：{0}</value>
   </data>
 </root>

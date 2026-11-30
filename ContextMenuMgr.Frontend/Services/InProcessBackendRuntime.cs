@@ -37,20 +37,22 @@ internal sealed class InProcessBackendRuntime : IAsyncDisposable
         var user = InProcessBootstrap.User;
         try
         {
+            PortableServiceStartup.EnsureStoppedForPortable();
             Directory.CreateDirectory(RuntimePaths.LogsDirectory);
             Directory.CreateDirectory(RuntimePaths.LocksDirectory);
             Directory.CreateDirectory(RuntimePaths.DeletedBackupsDirectory);
             var logger = new FileLogger(RuntimePaths.BackendLogPath);
             var identity = new RuntimeHostIdentityProvider(logger, () => user.TryGetContext()?.Sid);
-            var state = new ContextMenuStateStore(RuntimePaths.StateDatabasePath, logger, identity);
+            if (!identity.GetCurrent().IsTrusted)
+                throw new InvalidOperationException("The current Portable host identity could not be verified.");
+            var state = new ContextMenuStateStore(RuntimePaths.StateDatabasePath, logger, identity,
+                ensureWritable: PortableServiceStartup.EnsureStoppedForPortable);
             var settings = new BackendProtectionSettingsStore(RuntimePaths.BackendProtectionSettingsPath, logger);
             var backups = new RegistryBackupService(RuntimePaths.DeletedBackupsDirectory, logger, identity);
             var core = new BackendCore(logger, state, backups, settings, user.TryOpenClassesRoot,
                 () => [user.TryGetContext() ?? throw new InvalidOperationException("The verified desktop user is no longer available.")],
                 enableProtectionWorkflows: false, expandInteractiveEnvironment: user.ExpandEnvironmentVariables,
                 useFrontendClassesRootForMetadata: true);
-            if (!state.IsCurrentHostIdentityVerified)
-                throw new InvalidOperationException("Portable data belongs to another host identity. Preserve the data and resolve it before using this runtime.");
             return new InProcessBackendRuntime(user, core, state, logger);
         }
         catch
@@ -63,6 +65,7 @@ internal sealed class InProcessBackendRuntime : IAsyncDisposable
     private async Task<BackendDispatchResult> DispatchAsync(PipeRequest request, InProcessBackendRoute route,
         CancellationToken cancellationToken)
     {
+        PortableServiceStartup.EnsureStoppedForPortable();
         if (route == InProcessBackendRoute.Host)
         {
             var response = request.Command switch

@@ -1139,6 +1139,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
             using var localReady = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
             localReady.CancelAfter(TimeSpan.FromSeconds(15));
             await _backendClient.ConnectAsync(localReady.Token);
+            IsBackendReady = true;
             ClearMenuLoadFailure();
             UpdateServiceAttention(ServiceAttentionState.None);
             ConnectionStatus = _localization.Translate("ConnectedStatus");

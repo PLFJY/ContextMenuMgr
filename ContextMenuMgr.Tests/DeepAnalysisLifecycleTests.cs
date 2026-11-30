@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text.Json;
 using ContextMenuMgr.Contracts;
 using ContextMenuMgr.Frontend.Services;
@@ -8,6 +9,54 @@ namespace ContextMenuMgr.Tests;
 
 public sealed class DeepAnalysisLifecycleTests
 {
+    [Fact]
+    public async Task ReadsProbeHostResultFromAsynchronousNoFollowHandle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-Probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = new FrontendSettingsService(null, Path.Combine(root, "settings.json"));
+            var service = new ContextMenuDeepAnalysisService(new LocalizationService(settings));
+            var request = new ContextMenuDeepAnalysisRequest { OperationId = Guid.NewGuid(), ItemId = "fixture" };
+            var selection = new ProbeHostSelection(Path.Combine(root, "ProbeHost.exe"), ProbeHostArchitecture.X64,
+                null, false, "unknown", null, "fixture", null);
+
+            var result = await service.RunProbeHostAsync(request, selection, root, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(15), directory => Directory.CreateDirectory(directory), info =>
+                {
+                    var resultPath = info.ArgumentList[3];
+                    var probeResult = new ContextMenuDeepAnalysisResult
+                    {
+                        OperationId = request.OperationId,
+                        Success = false,
+                        ErrorCode = "UnsupportedEntryKind",
+                        DisplayName = "fixture"
+                    };
+                    File.WriteAllText(resultPath, JsonSerializer.Serialize(probeResult,
+                        new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+
+                    return Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    });
+                }, default);
+
+            Assert.False(result.Success);
+            Assert.Equal("UnsupportedEntryKind", result.ErrorCode);
+            Assert.Equal(request.OperationId, result.OperationId);
+            Assert.Equal("fixture", result.DisplayName);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task LaunchFailureReturnsStructuredErrorAndRemovesSerializedRequest()
     {

@@ -158,6 +158,7 @@ public sealed class RollingLogFileTests : IDisposable
                 while ($null -eq $lease -and $timer.ElapsedMilliseconds -lt 5000) {
                     try { $lease = [IO.File]::Open($env:LOG_TEST_PATH + '.lock', 'OpenOrCreate', 'Write', 'None') }
                     catch [IO.IOException] { Start-Sleep -Milliseconds 1 }
+                    catch [UnauthorizedAccessException] { Start-Sleep -Milliseconds 1 }
                 }
                 if ($null -eq $lease) { throw 'old lease timeout' }
                 try { [IO.File]::AppendAllText($env:LOG_TEST_PATH, "old-$i`n") }
@@ -173,7 +174,10 @@ public sealed class RollingLogFileTests : IDisposable
                 for (var i = 0; i < 100; i++) Assert.True(await writer.AppendAsync($"new-{index}-{i}\n"));
             }));
             await old.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-            Assert.Equal(0, old.ExitCode);
+            var oldOutput = await old.StandardOutput.ReadToEndAsync();
+            var oldError = await old.StandardError.ReadToEndAsync();
+            Assert.True(old.ExitCode == 0,
+                $"Legacy writer exited with {old.ExitCode}. stdout={oldOutput}; stderr={oldError}");
             var lines = File.ReadAllLines(Active);
             Assert.Equal(450, lines.Length);
             Assert.Equal(450, lines.Distinct().Count());
@@ -339,7 +343,13 @@ public sealed class RollingLogFileTests : IDisposable
 
     private Process StartLegacyProcess(string script, string ready)
     {
-        var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
+        var start = new ProcessStartInfo("powershell.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
         start.ArgumentList.Add("-NoProfile");
         start.ArgumentList.Add("-NonInteractive");
         start.ArgumentList.Add("-EncodedCommand");

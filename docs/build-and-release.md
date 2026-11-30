@@ -101,6 +101,12 @@ G3 实际实现将 XML 字典、Core GUID INI、图标、GPL-3.0-only 项目许�
 
 G3 首次受限环境的 SDK 10.0.303 实际 bundle 清单、资源 hash、发布日志、TRX 和 PE 输入验证保存在忽略目录 `artifacts/g3-verification/`。x86/x64/arm64 的 SC/FD 六组合均已由当前源 clean publish 成功；为适配本机只安装的 10.0.15 apphost pack，验证命令显式使用 `AppHostPackVersion=10.0.15`、`EnableAppHostPackDownload=false`、`UseAppHostFromAssetsFile=false` 和该 pack 的 `AppHostSourcePath`，每种组合使用独立 `ArtifactsPath`。NuGet.org 不可达时，缓存回退到 ILLink.Tasks 10.0.15。每个发布目录均恰含一个 EXE；所有 PE machine、管理员 manifest、bundle v6 内容及 ProbeHost 架构/哈希均已检查。Beta x64 FD 也 clean publish 成功。解除工具沙箱后，正常还原并调用 native target 的六个 Release 组合也均通过 bundle 检查，七个旧分发目标重编译后的文件路径仍与 G2 相同。精确大小、哈希、测试与 Windows 启动验收见[Portable 基线 G3](portable-refactoring-baseline.md#G3-单文件-portable)。
 
+G4 的 In-process 验证 EXE 为 `ContextMenuManagerPlus.Portable.exe`，与旧服务终止前端时使用的进程名区分。公开 Installer/ZIP 的 target 与资产名沿用原矩阵。
+
+G4 在服务暂停范围修订前重跑六个 G3 单文件 SC/FD × x86/x64/arm64 发布组合和七个既有 `Build-Target.ps1` Release 目标。单文件复核重新验证了单 EXE、PE machine 与 RID、`requireAdministrator` 和 `uiAccess=false` manifest；旧矩阵生成六个 Installer Setup、三个 SC Portable ZIP 和一个 AnyCPU FD Portable ZIP。证据及大小清单位于忽略目录 `artifacts/g4-verification/`，基线报告记录了完整命令、产物路径和限制。arm64 FD 旧目标首次在较深验证目录编译 native ProbeHost 时遇到 MSVC `PathTooLongException`；将输出根缩短后重试成功。不要通过手动 `ArtifactsPath`/`ArtifactsPivots` 覆盖掩盖正常目标行为，也不要把文件布局验证描述为 WPF/ProbeHost/UAC 端到端通过。
+
+服务暂停范围修订后，再执行六个 In-process 单文件组合。重建输出仍各只有一个 Portable EXE，PE machine/RID、管理员 manifest 与 G3 bundle 内容规则一致；六个组合的字节数及 SC/FD 映射见[Portable 基线 G4](portable-refactoring-baseline.md#g4-服务暂停与遗留-data)。readiness 修正后按正常 publish 命令生成 x64 SC EXE；维护者在该 EXE 上启动 Portable 并确认普通菜单开关和编辑命令控件均可用。其后当前源码又 clean publish x64 SC（73,023,896 字节，SHA-256 `1773648634FD8102DA5AF80075C48D620E339B433E4D00C680385276B43653AC`，72 条现有 analyzer/compiler warning、0 error），日志位于忽略目录 `artifacts/g4-verification/tests/g4-final-current-source-x64-sc-publish.log`；维护者随后启动此最新 EXE 并报告 SpecialMenu 与 Win11 普通管理控件正常，没有提交菜单注册表更改。完整 SCM 启停、真实菜单写入/读回和其余 Windows 集成场景仍按基线中单独列出的结果核对。启动后的 readiness 与当前源码验收目录均已生成 app-local Data；当前源码验证进程尚在运行，这些目录不再是 clean 发布输入。
+
 ## GitHub Release
 
 [manual-release.yml](../.github/workflows/manual-release.yml) 只有 workflow_dispatch，输入 configuration、app_id、可选 7–40 hex commit_sha。

@@ -497,6 +497,92 @@ public sealed class OpenWithRegistrationTests
         Assert.Equal(actual.Metadata["RegistrationStamp"], (await fixture.Read()).Metadata["RegistrationStamp"]);
     }
 
+    [Fact]
+    public async Task LocalRecoveryAdoptsCommittedQuarantineWithoutReplayingRegistryWrite()
+    {
+        using var fixture = new Fixture();
+        fixture.RestartMonitoring(local: true);
+        fixture.CreateLiteral();
+        var before = await fixture.Read();
+        await SeedInterruptedLocalIsolationAsync(fixture, before);
+        var physicallyDisabled = SpecialMenuService.SetOpenWithEnabled(before, false, fixture.Context);
+
+        var snapshot = await fixture.Read();
+        Assert.False(snapshot.IsEnabled);
+        Assert.True(snapshot.CanEdit);
+        Assert.Equal("Owned", snapshot.Metadata["VisibilityOwnership"]);
+        Assert.Equal(physicallyDisabled.Metadata["RegistrationStamp"], snapshot.Metadata["RegistrationStamp"]);
+        Assert.True(await fixture.Store!.WithOpenWithAsync(state =>
+            !state.Users[fixture.Context.Sid].VisibilityIntents.ContainsKey(fixture.Path)
+            && state.Users[fixture.Context.Sid].Quarantines[fixture.Path] == snapshot.Metadata["VisibilityStamp"],
+            false, default));
+
+        var manualEnable = await fixture.Service.SetEnabledAsync(snapshot, true, null, fixture.Context, default);
+        Assert.True(manualEnable.Success, manualEnable.Message);
+        Assert.True((await fixture.Read()).IsEnabled);
+        Assert.False(await fixture.Store!.WithOpenWithAsync(state =>
+            state.Users[fixture.Context.Sid].Quarantines.ContainsKey(fixture.Path), false, default));
+    }
+
+    [Fact]
+    public async Task LocalUnresolvedIntentBlocksOnlyItsOwnRegistration()
+    {
+        using var fixture = new Fixture();
+        using var other = new Fixture();
+        fixture.RestartMonitoring(local: true);
+        fixture.CreateLiteral();
+        other.CreateLiteral();
+        var before = await fixture.Read();
+        await SeedInterruptedLocalIsolationAsync(fixture, before);
+        using (var command = fixture.Open(@"\shell\open\command", writable: true)!)
+            command.SetValue(null, $"\"{fixture.ExecutablePath}\" --changed \"%1\"");
+
+        var uncertain = await fixture.Read();
+        Assert.False(uncertain.CanEdit);
+        Assert.Equal("OpenWithOperationUncertain", uncertain.Metadata["ReadOnlyReason"]);
+        var blocked = await fixture.Service.SetEnabledAsync(uncertain, false, null, fixture.Context, default);
+        Assert.False(blocked.Success);
+        Assert.Equal("OpenWithOperationUncertain", blocked.Message);
+        var deletion = await fixture.Service.DeleteAsync(uncertain, null, fixture.Context, default);
+        Assert.False(deletion.Success);
+        Assert.Equal("OpenWithOperationUncertain", deletion.Message);
+        var edit = await fixture.Service.UpdateAsync(new PipeRequest
+        {
+            SpecialKind = SpecialMenuKind.OpenWith,
+            OpenWithUpdate = new(uncertain.Id, DisplayName: "Should not be written",
+                ExpectedEditStamp: uncertain.Metadata["EditStamp"])
+        }, fixture.Context, default);
+        Assert.False(edit.Success);
+        Assert.Equal("OpenWithOperationUncertain", edit.Message);
+        Assert.True((await fixture.Read()).IsEnabled);
+
+        var unrelated = await fixture.Service.SetEnabledAsync(await other.Read(), false, null, fixture.Context, default);
+        Assert.True(unrelated.Success, unrelated.Message);
+        Assert.False((await other.Read()).IsEnabled);
+        Assert.True(await fixture.Store!.WithOpenWithAsync(state =>
+            state.Users[fixture.Context.Sid].VisibilityIntents.ContainsKey(fixture.Path), false, default));
+    }
+
+    private static Task<bool> SeedInterruptedLocalIsolationAsync(Fixture fixture, SpecialMenuEntry before)
+        => fixture.Store!.WithOpenWithAsync(state =>
+        {
+            state.Users[fixture.Context.Sid] = new OpenWithUserBaseline
+            {
+                VisibilityIntents = new(StringComparer.OrdinalIgnoreCase)
+                {
+                    [fixture.Path] = new OpenWithVisibilityIntent
+                    {
+                        BeforeGeneration = before.Metadata["RegistrationStamp"],
+                        ContentGeneration = before.Metadata["ContentStamp"],
+                        CommandIdentity = before.Metadata["CommandIdentity"],
+                        Enabled = false,
+                        IsolationReviewStatus = "New"
+                    }
+                }
+            };
+            return true;
+        }, true, default);
+
     [MachineRegistrationFact]
     public async Task PendingReviews_UserAndMachineRegistrationsWithSameNameStaySeparate()
     {
@@ -1242,11 +1328,14 @@ public sealed class OpenWithRegistrationTests
         public string StatePath => System.IO.Path.Combine(_logDirectory, "state.json");
         public string ExecutablePath => System.IO.Path.Combine(_logDirectory, "verified.exe");
         private readonly DateTimeOffset _started = DateTimeOffset.UtcNow;
-        public void RestartMonitoring()
+        public void RestartMonitoring(bool local = false)
         {
             var logger = new FileLogger(System.IO.Path.Combine(_logDirectory, "backend.log"));
-            Store = new ContextMenuStateStore(StatePath, logger, quarantineDirectory: System.IO.Path.Combine(_logDirectory, "quarantine"));
-            Monitoring = new OpenWithMonitoringService(Store, logger, new BackendUserContextResolver(logger).ResolveLoggedInUsers);
+            Store = new ContextMenuStateStore(StatePath, logger,
+                local ? new RuntimeHostIdentityProvider(logger, () => Context.Sid) : null,
+                quarantineDirectory: System.IO.Path.Combine(_logDirectory, "quarantine"));
+            Monitoring = new OpenWithMonitoringService(Store, logger,
+                new BackendUserContextResolver(logger).ResolveLoggedInUsers, protectionWorkflowEnabled: !local);
             Service.OpenWithMonitoring = Monitoring;
         }
         public Task Poll(int seconds) => Monitoring!.PollAsync(Context, _started.AddSeconds(seconds), default);
