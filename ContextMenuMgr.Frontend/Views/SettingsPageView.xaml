@@ -197,10 +197,6 @@
                         Margin="0,7,10,0"
                         IsIndeterminate="True"
                         Visibility="{Binding IsRegistryProtectionBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <ui:Button
-                        Command="{Binding RefreshRegistryProtectionCommand}"
-                        Content="{Binding RegistryProtectionRefreshText}"
-                        IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}" />
                 </StackPanel>
                 <ui:ToggleSwitch
                     Margin="0,16,0,0"

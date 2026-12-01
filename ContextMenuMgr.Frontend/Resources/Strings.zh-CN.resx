@@ -698,9 +698,6 @@
   <data name="RegistryProtection.Disable" xml:space="preserve">
     <value>关闭保护</value>
   </data>
-  <data name="RegistryProtection.Refresh" xml:space="preserve">
-    <value>刷新状态</value>
-  </data>
   <data name="Win11ModernContextMenuDisabledLabel" xml:space="preserve">
     <value>禁用 Win11 新版右键菜单</value>
   </data>

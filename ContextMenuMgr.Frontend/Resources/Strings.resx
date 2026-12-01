@@ -698,9 +698,6 @@ Continue anyway? (Not recommended)</value>
   <data name="RegistryProtection.Disable" xml:space="preserve">
     <value>Disable protection</value>
   </data>
-  <data name="RegistryProtection.Refresh" xml:space="preserve">
-    <value>Refresh state</value>
-  </data>
   <data name="Win11ModernContextMenuDisabledLabel" xml:space="preserve">
     <value>Disable Windows 11 modern context menu</value>
   </data>

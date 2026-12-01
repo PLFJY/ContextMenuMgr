@@ -43,7 +43,7 @@ RootInfoBar 的 IsOpen 仍由 InfoBarService/关闭按钮控制，但其自身 V
 
 ## Portable 生命周期设置
 
-Registry Write Protection 是 Installer 与 Portable 都可用的独立 ACL 控件，不跟随 Service/TrayHost 生命周期隐藏。Backend 就绪后，设置页只读观察物理状态；Enabled/Disabled 才同步本地镜像，Partial/Unknown 显示明确状态、刷新和恢复入口。查询失败显示 Unknown，不把旧布尔值呈现成已验证结果。具体物理范围及 transition 语义见[注册表模型](registry-model.md#registry-write-protection)。
+Registry Write Protection 是 Installer 与 Portable 都可用的独立 ACL 控件，不跟随 Service/TrayHost 生命周期隐藏。Backend 就绪后，设置页只读观察物理状态；Enabled/Disabled 才同步本地镜像，Partial/Unknown 显示明确状态和恢复入口。设置页的保护状态刷新统一使用右上角全局刷新按钮，并与保护转换共用串行门，不单独设置刷新按钮。查询失败显示 Unknown，不把旧布尔值呈现成已验证结果。具体物理范围及 transition 语义见[注册表模型](registry-model.md#registry-write-protection)。
 
 SettingsPage 的 `RemovePortableServiceOnExit` 仅在 RuntimePackageManifest 判定 Portable 时显示，三语资源包含退出后台后移除注册、下次可能再次 UAC 的提示。默认 true，旧 JSON 缺字段继承 true，显式 false 保留；KeepBackgroundAfterClose 和 AutoStartOnLogin 仍默认 false。Installer 隐藏并忽略自动移除，即使用户手改 JSON。
 

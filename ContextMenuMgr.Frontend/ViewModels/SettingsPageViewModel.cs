@@ -60,7 +60,6 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
 
     public string RegistryProtectionDisableText => _localization.Translate("RegistryProtection.Disable");
 
-    public string RegistryProtectionRefreshText => _localization.Translate("RegistryProtection.Refresh");
 
     [ObservableProperty]
     public partial bool IsWin11ContextMenuSettingEnabled { get; set; }
@@ -703,8 +702,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             ? UpdateRegistryProtectionSettingAsync(false)
             : Task.CompletedTask;
 
-    [RelayCommand]
-    private Task RefreshRegistryProtectionAsync()
+    public Task RefreshAsync()
         => LoadRegistryProtectionSettingAsync();
 
     private void OpenRegistryProtectionWarning()
@@ -991,7 +989,6 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RegistryProtectionStateText));
         OnPropertyChanged(nameof(RegistryProtectionEnableText));
         OnPropertyChanged(nameof(RegistryProtectionDisableText));
-        OnPropertyChanged(nameof(RegistryProtectionRefreshText));
         OnPropertyChanged(nameof(ServiceSettingsTitle));
         OnPropertyChanged(nameof(InstallOrRepairServiceText));
         OnPropertyChanged(nameof(ForceRepairServiceText));

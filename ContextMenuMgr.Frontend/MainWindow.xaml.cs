@@ -57,6 +57,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             OtherRulesPageViewModel rules => rules.RefreshAsync(),
             SceneContextMenuTabViewModel scene => scene.RefreshAsync(),
             FileTypeBatchManagementViewModel batch => batch.RefreshAsync(),
+            SettingsPageViewModel settings => settings.RefreshAsync(),
             _ => null
         };
         Closed += (_, _) => viewModel.RefreshCurrentPage = null;
