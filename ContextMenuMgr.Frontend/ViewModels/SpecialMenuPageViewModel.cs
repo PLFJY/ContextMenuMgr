@@ -1277,7 +1277,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
                         ClientOperationId = operationId
                     };
             case SpecialMenuKind.InternetExplorer:
-                var ie = await TextInputDialog.ShowAsync(Title, "Name|Command", $"{item.DisplayName}|{item.Entry.CommandText}");
+                var ie = await TextInputDialog.ShowAsync(Title, "Name|Command", $"{item.Entry.DisplayName}|{item.Entry.CommandText}");
                 var ieParts = SplitParts(ie, 2, allowEmptyMiddleParts: true);
                 return ieParts is null
                     ? null

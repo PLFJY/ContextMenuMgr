@@ -30,6 +30,8 @@ FrontendThemeService 在窗口创建/显示时应用保存主题。Light/Dark �
 
 LocalizationService 支持 System/zh-CN/en-US/zh-TW，同步 Strings.resx、Strings.zh-CN.resx、Strings.zh-TW.resx；TrayHost 资源独立，切语言通知 reload。系统名称用用户 Windows UI 语言，不用 Service 语言。Portable DI/偏好前的停服/迁移提示直接按 Windows UI 语言选三语资源，不提前构造写设置服务。
 
+IE MenuExt 的行标题由 `SpecialMenuItemViewModel.DisplayName` 去除 Win32 助记符 `&`，`&&` 显示为字面量 `&`；筛选、排序及确认提示沿用该显示名。DTO、Id、KeyName、注册表路径和编辑框仍保留原始名称，避免只编辑命令时因显示净化而重命名键。
+
 Popup/Flyout/AutoSuggest 脱离视觉树，DataTemplate 以行 VM 为主，不能依赖 Window ancestor/错误 ElementName/TemplatedParent；需要父上下文时通过 PlacementTarget 显式桥接。binding 错误先查 Style/Template。系统保护只读说明使用动态 caution 色，不以该标签推断 ACL 已锁定。
 
 窗口保存 normal RestoreBounds/Maximized，不保存 Minimized，恢复校验 virtual screen。顶部 service banner/InfoBar 在标题栏下 Canvas 浮层，不卡主内容测量；BannerPresenter 管入退场、反向中断和卸载清理，InfoBar 自身不抢先 Collapsed。服务 banner 最短阅读时间只延迟呈现，不延长实际安装 Busy/就绪。深分析详情默认折叠、结果限制常驻提示、关闭按钮浮层不参与滚动测量。

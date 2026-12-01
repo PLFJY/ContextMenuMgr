@@ -50,6 +50,8 @@ public partial class SpecialMenuItemViewModel : ObservableObject
 
     public string DisplayName => Entry.Metadata.TryGetValue("LocalizationKey", out var key) && !string.IsNullOrWhiteSpace(key)
         ? _localization.Translate(key)
+        : Entry.Kind == SpecialMenuKind.InternetExplorer
+        ? EnhanceMenuTextSanitizer.StripMenuAcceleratorAmpersands(Entry.DisplayName)
         : Entry.DisplayName;
 
     public string ToggleLabel => _localization.Translate(IsEnabled ? "ToggleOn" : "ToggleOff");
