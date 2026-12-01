@@ -10,8 +10,8 @@ namespace ContextMenuMgr.Tests;
 [Collection("Registry catalog integration")]
 public sealed class ShellVerbMutationTransactionIntegrationTests
 {
-    // Permanent: real registry ACLs must distinguish DELETE from value-write
-    // access, without bypassing application protection or losing recovery data.
+    // Permanent: disposable registry ACLs distinguish DELETE from value-write
+    // access; an isolated target observer exercises the protection preflight.
     [Theory]
     [InlineData(RegistryRights.SetValue, false)]
     [InlineData(RegistryRights.Delete, false)]
@@ -21,20 +21,20 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
     {
         var sid = WindowsIdentity.GetCurrent().User!;
         var suffix = Guid.NewGuid().ToString("N");
-        var progId = $"ContextMenuMgr.Tests.Delete.{suffix}";
-        var relativePath = $@"Software\Classes\{progId}";
-        var physicalPath = $@"HKEY_USERS\{sid.Value}\{relativePath}\shell\print";
+        var verbName = $"ContextMenuMgr.Tests.Delete.{suffix}";
+        var relativePath = $@"Software\Classes\*\shell\{verbName}";
+        var physicalPath = $@"HKEY_USERS\{sid.Value}\{relativePath}";
         var root = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-DeleteTests", suffix);
         string? createdBackupPath = null;
         Directory.CreateDirectory(root);
-        using var target = Registry.CurrentUser.CreateSubKey($@"{relativePath}\shell\print", writable: true)!;
+        using var target = Registry.CurrentUser.CreateSubKey(relativePath, writable: true)!;
         var originalSecurity = target.GetAccessControl();
         try
         {
             target.SetValue(null, "Delete test");
             using (var command = target.CreateSubKey("command", writable: true)!)
                 command.SetValue(null, "delete-test.exe \"%1\"");
-            using (var sibling = Registry.CurrentUser.CreateSubKey($@"{relativePath}\shell\sibling", writable: true)!)
+            using (var sibling = Registry.CurrentUser.CreateSubKey($@"Software\Classes\*\shell\ContextMenuMgr.Tests.Sibling.{suffix}", writable: true)!)
                 sibling.SetValue(null, "untouched");
 
             var security = target.GetAccessControl();
@@ -50,18 +50,19 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             await protectionStore.SaveAsync(new BackendProtectionSettings
                 { LockNewContextMenuItems = protectionEnabled }, CancellationToken.None);
             var backupService = new RegistryBackupService(Path.Combine(root, "backups"), logger, identityProvider);
-            var catalog = new ContextMenuRegistryCatalog(logger, stateStore, backupService, protectionStore);
+            var catalog = new ContextMenuRegistryCatalog(logger, stateStore, backupService, protectionStore,
+                new ProtectionTargetAccessor(protectionEnabled));
             var backupsBefore = Directory.GetFiles(backupService.BackupDirectory)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var item = new ContextMenuEntry
             {
-                Id = $@"{progId}\shell|print",
-                KeyName = "print",
+                Id = $@"*\shell|{verbName}",
+                KeyName = verbName,
                 DisplayName = "Delete test",
                 Category = ContextMenuCategory.File,
                 EntryKind = ContextMenuEntryKind.ShellVerb,
-                RegistryPath = $@"{progId}\shell\print",
-                SourceRootPath = $@"{progId}\shell",
+                RegistryPath = $@"*\shell\{verbName}",
+                SourceRootPath = @"*\shell",
                 BackendRegistryPath = physicalPath,
                 IsPresentInRegistry = true,
                 IsEnabled = true
@@ -74,7 +75,7 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             var response = await catalog.DeleteItemAsync(item.Id, CancellationToken.None, context, item);
             var shouldDelete = deniedRights != RegistryRights.Delete && !protectionEnabled;
             Assert.Equal(shouldDelete, response.Success);
-            using var actual = Registry.CurrentUser.OpenSubKey($@"{relativePath}\shell\print");
+            using var actual = Registry.CurrentUser.OpenSubKey(relativePath);
             var states = await stateStore.LoadAsync(CancellationToken.None);
             if (shouldDelete)
             {
@@ -100,12 +101,12 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
                     Assert.True(backupsBefore.SetEquals(Directory.GetFiles(backupService.BackupDirectory)),
                         "A denied mutation must not add a recovery backup.");
             }
-            using var preservedSibling = Registry.CurrentUser.OpenSubKey($@"{relativePath}\shell\sibling");
+            using var preservedSibling = Registry.CurrentUser.OpenSubKey($@"Software\Classes\*\shell\ContextMenuMgr.Tests.Sibling.{suffix}");
             Assert.Equal("untouched", preservedSibling!.GetValue(null));
         }
         finally
         {
-            using (var remaining = Registry.CurrentUser.OpenSubKey($@"{relativePath}\shell\print"))
+            using (var remaining = Registry.CurrentUser.OpenSubKey(relativePath))
             {
                 if (remaining is not null)
                 {
@@ -118,6 +119,7 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
             }
             target.Dispose();
             Registry.CurrentUser.DeleteSubKeyTree(relativePath, throwOnMissingSubKey: false);
+            Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\*\shell\ContextMenuMgr.Tests.Sibling.{suffix}", throwOnMissingSubKey: false);
             if (createdBackupPath is not null && File.Exists(createdBackupPath))
                 File.Delete(createdBackupPath);
             Directory.Delete(root, recursive: true);
@@ -215,5 +217,26 @@ public sealed class ShellVerbMutationTransactionIntegrationTests
                 Directory.Delete(root, recursive: true);
             }
         }
+    }
+
+    private sealed class ProtectionTargetAccessor(bool enabled) : IRegistryProtectionTargetAccessor
+    {
+        public RegistryProtectionObservation Observe(RegistryProtectionTarget target)
+        {
+            if (!target.SubKeyPath.EndsWith(@"Software\Classes\*\shell", StringComparison.OrdinalIgnoreCase))
+            {
+                return RegistryProtectionObservation.Missing;
+            }
+
+            var security = new RegistrySecurity();
+            if (enabled) RegistryProtectionAcl.ApplyProtectionRules(security);
+            return new RegistryProtectionObservation(true, RegistryProtectionAcl.Observe(security));
+        }
+
+        public bool ApplyProtectionState(RegistryProtectionTarget target, bool requestedEnabled) => false;
+
+        public bool RestoreProtectionState(
+            RegistryProtectionTarget target,
+            RegistryProtectionAclSnapshot previousState) => false;
     }
 }

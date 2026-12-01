@@ -39,7 +39,7 @@ ApplyDecision 超时要确认 pending、enabled/deleted、备份/状态；不能
 
 ## 注册表权限与受保护写入
 
-先查 Registry Write Protection persisted setting 与 transition 的每个 target/DACL，而非只看 toggle。禁用部分失败可能仍 persisted=true、已成功解锁 root 保持解锁；按具体失败 root 修复再重试，不手改 JSON false。ShellNew order ACL 是另一功能。
+先查 Registry Write Protection 的物理观察状态、transition 日志和每个 target/DACL；`backend-protection-settings.json` 只记录该数据目录最后一次成功提交，不证明当前 ACL。禁用部分失败可能仍 persisted=true、已成功解锁 root 保持解锁；按具体失败 root 修复后从设置页重新观察/重试，不手改 JSON false。Unknown 表示身份/hive 或 ACL 观察不可用，不等于 Disabled。ShellNew order ACL 是另一功能。
 
 classic 查看 ClassicMutationStarted/Completed、真实物理 source、MutationApplied/PhysicalVerification/StateSave 与回滚码：ROLLED_BACK 表示回退并验证；ROLLBACK_CONFLICT 保留外部新值；SECURITY_RESTORE_FAILED 即使值回滚成功仍是失败。FILE_TYPE_ACTIVATION_VERB_PROTECTED 是写前安全拒绝，PROVENANCE_MISSING 是归属不足，不是权限不足。
 

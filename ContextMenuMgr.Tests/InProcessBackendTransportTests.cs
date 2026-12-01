@@ -1,4 +1,6 @@
 #if CONTEXTMENUMGR_IN_PROCESS
+using System.Security.AccessControl;
+using System.Security.Principal;
 using ContextMenuMgr.Backend.Services;
 using ContextMenuMgr.Contracts;
 using ContextMenuMgr.Frontend.Services;
@@ -34,12 +36,12 @@ public sealed class InProcessBackendTransportTests : IDisposable
             PipeCommand.GetOfficeSuiteCoexistenceStatus, PipeCommand.GetContextMenuItemState,
             PipeCommand.InspectOpenWithSources, PipeCommand.GetShellNewOrderLock, PipeCommand.SetWin11ApplicationEnabled,
             PipeCommand.GetSpecialMenuItemState, PipeCommand.DeleteFileTypeBatchItem, PipeCommand.GetFileTypeBatchItemState,
-            PipeCommand.PurgeDeletedItems, PipeCommand.SetDocumentIconRepair
+            PipeCommand.PurgeDeletedItems, PipeCommand.SetDocumentIconRepair,
+            PipeCommand.GetRegistryProtectionSetting, PipeCommand.SetRegistryProtectionSetting
         };
         var expectedUnavailable = new[]
         {
-            PipeCommand.EnsureTrayHost, PipeCommand.SubscribeTrayHost, PipeCommand.GetRegistryProtectionSetting,
-            PipeCommand.SetRegistryProtectionSetting, PipeCommand.ApplyDecision, PipeCommand.SetAutoStartEnabled,
+            PipeCommand.EnsureTrayHost, PipeCommand.SubscribeTrayHost, PipeCommand.ApplyDecision, PipeCommand.SetAutoStartEnabled,
             PipeCommand.GetAutoStartEnabled, PipeCommand.SetTrayIconPolicy, PipeCommand.GetWpsOfficePendingApprovals,
             PipeCommand.SetDocumentIconProvider, PipeCommand.GetEnhanceMenuDefinitions, PipeCommand.GetEnhanceMenuState,
             PipeCommand.RequestShutdown, PipeCommand.GetOpenWithPendingReviews, PipeCommand.ReviewOpenWithRegistration,
@@ -69,8 +71,7 @@ public sealed class InProcessBackendTransportTests : IDisposable
         }, () => FixtureSid, MakeLogger());
         foreach (var command in new[]
         {
-            PipeCommand.EnsureTrayHost, PipeCommand.SubscribeTrayHost, PipeCommand.GetRegistryProtectionSetting,
-            PipeCommand.SetRegistryProtectionSetting, PipeCommand.ApplyDecision, PipeCommand.RequestShutdown,
+            PipeCommand.EnsureTrayHost, PipeCommand.SubscribeTrayHost, PipeCommand.ApplyDecision, PipeCommand.RequestShutdown,
             PipeCommand.RequestPortableExit, PipeCommand.GetAutoStartEnabled, PipeCommand.SetAutoStartEnabled,
             PipeCommand.SetTrayIconPolicy, PipeCommand.GetWpsOfficePendingApprovals, PipeCommand.ReviewOpenWithRegistration,
             PipeCommand.GetOpenWithPendingReviews, PipeCommand.DecideOpenWithReview, PipeCommand.SetDocumentIconProvider,
@@ -88,6 +89,56 @@ public sealed class InProcessBackendTransportTests : IDisposable
         Assert.Equal(InProcessBackendRoute.Shared, InProcessBackendCapabilities.Route(PipeCommand.SetShellNewOrderLock));
         Assert.Equal(InProcessBackendRoute.Shared, InProcessBackendCapabilities.Route(PipeCommand.SetWin11BlockedItem));
         Assert.Equal(InProcessBackendRoute.Shared, InProcessBackendCapabilities.Route(PipeCommand.SetDocumentIconRepair));
+    }
+
+    [Fact]
+    public async Task RegistryProtectionCommands_ReachSharedDispatcherAndUsePhysicalAclState()
+    {
+        Directory.CreateDirectory(_root);
+        var logger = MakeLogger();
+        using var identity = WindowsIdentity.GetCurrent();
+        var caller = new BackendUserContext(
+            identity.User ?? throw new InvalidOperationException("The current test identity has no SID."),
+            Environment.UserName,
+            _root,
+            _root,
+            _root,
+            1);
+        var catalog = new ContextMenuRegistryCatalog(
+            logger,
+            new ContextMenuStateStore(Path.Combine(_root, "state.json"), logger),
+            new RegistryBackupService(Path.Combine(_root, "DeletedBackups"), logger),
+            new BackendProtectionSettingsStore(Path.Combine(_root, "backend-protection-settings.json"), logger),
+            new FakeProtectionTargetAccessor());
+        var dispatcher = new BackendRequestDispatcher(catalog, null!, null!, null!, null!, logger);
+        await using var transport = new InProcessBackendTransport(
+            (request, _, token) => dispatcher.DispatchAsync(
+                request,
+                new BackendRequestContext(() => caller, logger),
+                token),
+            () => caller.Sid,
+            logger);
+
+        var initial = await transport.SendAsync(
+            new PipeRequest { Command = PipeCommand.GetRegistryProtectionSetting },
+            _ => { },
+            default);
+        Assert.True(initial.Success, initial.Message);
+        Assert.Equal(RegistryProtectionState.Disabled, initial.RegistryProtectionState);
+
+        var enabled = await transport.SendAsync(
+            new PipeRequest { Command = PipeCommand.SetRegistryProtectionSetting, Enable = true },
+            _ => { },
+            default);
+        Assert.True(enabled.Success, enabled.Message);
+        Assert.Equal(RegistryProtectionState.Enabled, enabled.RegistryProtectionState);
+
+        var disabled = await transport.SendAsync(
+            new PipeRequest { Command = PipeCommand.SetRegistryProtectionSetting, Enable = false },
+            _ => { },
+            default);
+        Assert.True(disabled.Success, disabled.Message);
+        Assert.Equal(RegistryProtectionState.Disabled, disabled.RegistryProtectionState);
     }
 
     [Fact]
@@ -423,6 +474,49 @@ public sealed class InProcessBackendTransportTests : IDisposable
     {
         public RegistryKey ClassesRoot { get; } = classesRoot;
         public void Dispose() => ClassesRoot.Dispose();
+    }
+
+    private sealed class FakeProtectionTargetAccessor : IRegistryProtectionTargetAccessor
+    {
+        private readonly Dictionary<RegistryProtectionTarget, RegistrySecurity> _states = [];
+
+        public RegistryProtectionObservation Observe(RegistryProtectionTarget target)
+            => new(true, RegistryProtectionAcl.Observe(GetState(target)));
+
+        public bool ApplyProtectionState(RegistryProtectionTarget target, bool enabled)
+        {
+            var security = GetState(target);
+            if (enabled)
+            {
+                RegistryProtectionAcl.ApplyProtectionRules(security);
+            }
+            else
+            {
+                RegistryProtectionAcl.RemoveProtectionRules(security);
+            }
+
+            return true;
+        }
+
+        public bool RestoreProtectionState(
+            RegistryProtectionTarget target,
+            RegistryProtectionAclSnapshot previousState)
+        {
+            RegistryProtectionAcl.RestoreProtectionState(GetState(target), previousState);
+            return true;
+        }
+
+        private RegistrySecurity GetState(RegistryProtectionTarget target)
+        {
+            if (_states.TryGetValue(target, out var security))
+            {
+                return security;
+            }
+
+            security = new RegistrySecurity();
+            _states.Add(target, security);
+            return security;
+        }
     }
 
     public void Dispose()

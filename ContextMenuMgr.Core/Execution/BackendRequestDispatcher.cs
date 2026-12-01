@@ -128,6 +128,7 @@ internal sealed class BackendRequestDispatcher
                     request.RuleValueKind,
                     request.RuleValue,
                     request.RuleUserSid,
+                    await context.ResolveFrontendUserContextAsync(cancellationToken),
                     cancellationToken),
             PipeCommand.AcknowledgeItemState when request.ItemId is not null
                 => await _catalog.AcknowledgeItemStateAsync(
@@ -150,7 +151,9 @@ internal sealed class BackendRequestDispatcher
             PipeCommand.SetShellSubMenuItemEnabled when request.ParentItemId is not null && request.SubMenuItemId is not null && request.Enable is not null
                 => await _catalog.SetShellSubMenuItemEnabledAsync(request.ParentItemId, request.SubMenuItemId, request.Enable.Value, cancellationToken, await context.ResolveFrontendUserContextAsync(cancellationToken)),
             PipeCommand.GetRegistryProtectionSetting
-                => await _catalog.GetRegistryProtectionSettingAsync(cancellationToken),
+                => await _catalog.GetRegistryProtectionSettingAsync(
+                    await context.ResolveFrontendUserContextAsync(cancellationToken),
+                    cancellationToken),
             PipeCommand.SetRegistryProtectionSetting when request.Enable is not null
                 => await _catalog.SetRegistryProtectionSettingAsync(
                     request.Enable.Value,
@@ -280,6 +283,7 @@ internal sealed class BackendRequestDispatcher
                 => await _fileTypeSceneMenuService.CreateSceneMenuItemAsync(
                     request.CreateSceneMenuItem,
                     request.ClientOperationId,
+                    await context.ResolveFrontendUserContextAsync(cancellationToken),
                     cancellationToken),
             PipeCommand.FindRelatedFileTypeMenuItems when request.FileTypeBatchQuery is not null
                 => new PipeResponse

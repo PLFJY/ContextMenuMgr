@@ -76,9 +76,9 @@ public interface IBackendClient : IAsyncDisposable
         string commandText,
         CancellationToken cancellationToken);
 
-    Task<bool> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken);
+    Task<RegistryProtectionState> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken);
 
-    Task<bool> SetRegistryProtectionSettingAsync(bool enable, CancellationToken cancellationToken);
+    Task<RegistryProtectionState> SetRegistryProtectionSettingAsync(bool enable, CancellationToken cancellationToken);
 
     Task<ContextMenuEntry?> ApplyDecisionAsync(string itemId, ContextMenuDecision decision, CancellationToken cancellationToken);
 

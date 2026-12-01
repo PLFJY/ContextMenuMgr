@@ -569,54 +569,233 @@ public sealed class ContextMenuRegistryCatalog
             RegularBaselineMarkerId, allowBaselineInitialization: false, cancellationToken);
     }
 
-    internal async Task<PipeResponse?> CreateRegistryWriteProtectionPreflightFailureAsync(
+    internal Task<PipeResponse?> CreateRegistryWriteProtectionPreflightFailureAsync(
         string operationName,
         IEnumerable<string?> targetPaths,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        BackendUserContext? userContext = null)
     {
         var targets = targetPaths
             .Where(static path => !string.IsNullOrWhiteSpace(path))
             .Select(static path => path!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (_getPortableUserSid is { } resolveSid)
+        var sid = userContext?.Sid ?? _getPortableUserSid?.Invoke();
+        if (!string.IsNullOrWhiteSpace(sid))
         {
-            var sid = resolveSid();
-            if (string.IsNullOrWhiteSpace(sid))
-                return CreateFailure("The verified Portable user is no longer available.");
-            var roots = MonitoredRoots.Select(static root => root.StableRelativePath).Distinct(StringComparer.OrdinalIgnoreCase);
-            foreach (var target in CreateRegistryProtectionTargets(roots, sid))
+            try
             {
-                if (!targets.Any(path => path.Equals(target.RegistryPath, StringComparison.OrdinalIgnoreCase)
-                    || path.StartsWith(target.RegistryPath + "\\", StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                var observation = _registryProtectionTargetAccessor.Observe(target);
-                if (observation.Exists && observation.AclState?.State != RegistryProtectionObservedState.Disabled)
-                    return new PipeResponse
-                    {
-                        ErrorCode = PipeErrorCodes.RegistryWriteProtectionEnabled,
-                        RegistryProtectionEnabled = true,
-                        Message = $"Registry protection remains on {target.RegistryPath}. Use the original Service runtime to resolve this policy before editing this item."
-                    };
+                _ = new SecurityIdentifier(sid);
             }
-            return null;
+            catch (Exception ex)
+            {
+                return Task.FromResult<PipeResponse?>(CreateRegistryProtectionPreflightFailure(
+                    operationName,
+                    targets,
+                    RegistryProtectionState.Unknown,
+                    $"The interactive-user SID could not be validated: {ex.Message}"));
+            }
         }
 
-        var settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
-        if (!settings.LockNewContextMenuItems) return null;
+        var roots = MonitoredRoots
+            .Select(static root => root.StableRelativePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var physicalPaths = ExpandRegistryProtectionPreflightPaths(targets, sid);
+        if (!string.IsNullOrWhiteSpace(sid)
+            && physicalPaths.Any(path => path.StartsWith(
+                $@"HKEY_USERS\{sid}\Software\Classes\",
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                using var userHive = Registry.Users.OpenSubKey(sid, writable: false);
+                if (userHive is null)
+                {
+                    return Task.FromResult<PipeResponse?>(CreateRegistryProtectionPreflightFailure(
+                        operationName,
+                        targets,
+                        RegistryProtectionState.Unknown,
+                        $"The authenticated user's registry hive {sid} is not loaded."));
+                }
+            }
+            catch (Exception ex)
+            {
+                return Task.FromResult<PipeResponse?>(CreateRegistryProtectionPreflightFailure(
+                    operationName,
+                    targets,
+                    RegistryProtectionState.Unknown,
+                    $"The authenticated user's registry hive {sid} could not be opened: {ex.Message}"));
+            }
+        }
 
-        await _logger.LogAsync(
-            RuntimeLogLevel.Warning,
-            $"RegistryWriteProtectionPreflightBlocked: Operation={operationName}, Targets={string.Join(";", targets)}.",
-            cancellationToken);
+        var protectionTargets = roots.SelectMany(relativePath =>
+        {
+            var machineTarget = new RegistryProtectionTarget(
+                RegistryHive.LocalMachine,
+                $@"HKEY_LOCAL_MACHINE\SOFTWARE\Classes\{relativePath}",
+                $@"SOFTWARE\Classes\{relativePath}");
+            if (string.IsNullOrWhiteSpace(sid))
+            {
+                return [machineTarget];
+            }
 
+            return new[]
+            {
+                machineTarget,
+                new RegistryProtectionTarget(
+                    RegistryHive.Users,
+                    $@"HKEY_USERS\{sid}\Software\Classes\{relativePath}",
+                    $@"{sid}\Software\Classes\{relativePath}")
+            };
+        });
+
+        foreach (var target in protectionTargets)
+        {
+            if (!physicalPaths.Any(path => path.Equals(target.RegistryPath, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(target.RegistryPath + "\\", StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            RegistryProtectionObservation observation;
+            try
+            {
+                observation = _registryProtectionTargetAccessor.Observe(target);
+            }
+            catch (Exception ex)
+            {
+                return Task.FromResult<PipeResponse?>(CreateRegistryProtectionPreflightFailure(
+                    operationName,
+                    targets,
+                    RegistryProtectionState.Unknown,
+                    $"The ACL for {target.RegistryPath} could not be observed: {ex.Message}"));
+            }
+
+            if (!observation.Exists)
+            {
+                continue;
+            }
+
+            var physicalState = observation.AclState?.State switch
+            {
+                RegistryProtectionObservedState.Disabled => RegistryProtectionState.Disabled,
+                RegistryProtectionObservedState.Enabled => RegistryProtectionState.Enabled,
+                RegistryProtectionObservedState.Partial => RegistryProtectionState.Partial,
+                _ => RegistryProtectionState.Unknown
+            };
+            if (physicalState != RegistryProtectionState.Disabled)
+            {
+                return Task.FromResult<PipeResponse?>(CreateRegistryProtectionPreflightFailure(
+                    operationName,
+                    targets,
+                    physicalState,
+                    $"Registry protection is {physicalState.ToString().ToLowerInvariant()} on {target.RegistryPath}."));
+            }
+        }
+
+        return Task.FromResult<PipeResponse?>(null);
+    }
+
+    private PipeResponse CreateRegistryProtectionPreflightFailure(
+        string operationName,
+        IReadOnlyList<string> targets,
+        RegistryProtectionState physicalState,
+        string reason)
+    {
+        _logger.LogFireAndForget(RuntimeLogLevel.Warning,
+            $"RegistryWriteProtectionPreflightBlocked: Operation={operationName}, PhysicalState={physicalState}, Targets={string.Join(";", targets)}, Reason={reason}.");
         return new PipeResponse
         {
             Success = false,
             ErrorCode = PipeErrorCodes.RegistryWriteProtectionEnabled,
-            RegistryProtectionEnabled = true,
-            Message = "Registry write protection is enabled. Please disable the context-menu add/modify protection in Settings before editing, adding, disabling, or deleting context menu items."
+            RegistryProtectionEnabled = null,
+            RegistryProtectionState = physicalState,
+            Message = $"{reason} Open Settings to review or remove Registry Write Protection before changing this item."
         };
+    }
+
+    private static IReadOnlyList<string> ExpandRegistryProtectionPreflightPaths(
+        IEnumerable<string> targetPaths,
+        string? frontendSid)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawPath in targetPaths)
+        {
+            var path = rawPath.Trim().Replace('/', '\\').Trim('\\');
+            if (path.StartsWith(@"HKEY_LOCAL_MACHINE\SOFTWARE\Classes\", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(@"HKLM\SOFTWARE\Classes\", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Add(path.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase)
+                    ? @"HKEY_LOCAL_MACHINE\" + path[5..]
+                    : path);
+                continue;
+            }
+
+            if (path.StartsWith(@"HKEY_USERS\", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(@"HKU\", StringComparison.OrdinalIgnoreCase))
+            {
+                var prefixLength = path.StartsWith("HKU\\", StringComparison.OrdinalIgnoreCase) ? 4 : 11;
+                var userPath = path[prefixLength..];
+                var classesMarker = @"\Software\Classes\";
+                var markerIndex = userPath.IndexOf(classesMarker, StringComparison.OrdinalIgnoreCase);
+                if (markerIndex > 0
+                    && !string.IsNullOrWhiteSpace(frontendSid)
+                    && string.Equals(userPath[..markerIndex], frontendSid, StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(@"HKEY_USERS\" + userPath);
+                }
+
+                continue;
+            }
+
+            var relativePath = path;
+            if (path.StartsWith(@"HKEY_CLASSES_ROOT\", StringComparison.OrdinalIgnoreCase))
+            {
+                relativePath = path[18..];
+            }
+            else if (path.StartsWith("HKCR\\", StringComparison.OrdinalIgnoreCase))
+            {
+                relativePath = path[5..];
+            }
+            else if (path.StartsWith(@"HKEY_CURRENT_USER\Software\Classes\", StringComparison.OrdinalIgnoreCase))
+            {
+                relativePath = path[@"HKEY_CURRENT_USER\Software\Classes\".Length..];
+                if (!string.IsNullOrWhiteSpace(frontendSid))
+                {
+                    result.Add($@"HKEY_USERS\{frontendSid}\Software\Classes\{relativePath}");
+                }
+
+                continue;
+            }
+            else if (path.StartsWith("HKCU\\Software\\Classes\\", StringComparison.OrdinalIgnoreCase))
+            {
+                relativePath = path["HKCU\\Software\\Classes\\".Length..];
+                if (!string.IsNullOrWhiteSpace(frontendSid))
+                {
+                    result.Add($@"HKEY_USERS\{frontendSid}\Software\Classes\{relativePath}");
+                }
+
+                continue;
+            }
+            else if (path.StartsWith("HKLM\\", StringComparison.OrdinalIgnoreCase)
+                     || path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase)
+                     || path.StartsWith("HKCU\\", StringComparison.OrdinalIgnoreCase)
+                     || path.StartsWith(@"HKEY_CURRENT_USER\", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (relativePath.Length == 0)
+            {
+                continue;
+            }
+
+            result.Add($@"HKEY_LOCAL_MACHINE\SOFTWARE\Classes\{relativePath}");
+            if (!string.IsNullOrWhiteSpace(frontendSid))
+            {
+                result.Add($@"HKEY_USERS\{frontendSid}\Software\Classes\{relativePath}");
+            }
+        }
+
+        return result.ToArray();
     }
 
     private async Task<IReadOnlyList<ContextMenuEntry>> BuildSnapshotAsync(
@@ -987,7 +1166,8 @@ public sealed class ContextMenuRegistryCatalog
         var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
             "SetEnabled",
             [item.BackendRegistryPath, item.RegistryPath, item.SourceRootPath],
-            cancellationToken);
+            cancellationToken,
+            userContext);
         if (preflight is not null)
         {
             return preflight with { Item = item };
@@ -1817,7 +1997,8 @@ public sealed class ContextMenuRegistryCatalog
         var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
             "ApplyCommandText",
             [item.BackendRegistryPath, item.RegistryPath, item.SourceRootPath],
-            cancellationToken);
+            cancellationToken,
+            userContext);
         if (preflight is not null)
         {
             return preflight with { Item = item };
@@ -1950,6 +2131,19 @@ public sealed class ContextMenuRegistryCatalog
             var effectiveCultureName = NormalizeEnhanceCultureName(cultureName);
             EnhanceAttributeWriteResult? enhanceWriteResult = null;
 
+            var enhanceTargetRoot = itemElement.Attribute("KeyName") is not null
+                ? $@"{relativeGroupPath}\shell"
+                : $@"{relativeGroupPath}\shellex\ContextMenuHandlers";
+            var protectionPreflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
+                "SetEnhanceMenuItemEnabled",
+                [enhanceTargetRoot],
+                cancellationToken,
+                userContext);
+            if (protectionPreflight is not null)
+            {
+                return protectionPreflight;
+            }
+
             if (itemElement.Attribute("KeyName") is not null)
             {
                 enhanceWriteResult = SetEnhanceShellItemEnabled(relativeGroupPath, itemElement, enable, effectiveCultureName, userContext, _logger);
@@ -2020,6 +2214,7 @@ public sealed class ContextMenuRegistryCatalog
         string? valueKind,
         string? value,
         string? userSid,
+        BackendUserContext? userContext,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(storageKind))
@@ -2041,7 +2236,50 @@ public sealed class ContextMenuRegistryCatalog
         {
             if (string.Equals(storageKind, "Registry", StringComparison.OrdinalIgnoreCase))
             {
-                WriteDetailedEditRegistryValue(path, keyName, valueKind, value, userSid);
+                if (!string.IsNullOrWhiteSpace(userSid)
+                    && (userContext is null
+                        || !string.Equals(userSid, userContext.Sid, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return CreateFailure("The detailed edit user SID does not match the authenticated frontend user.");
+                }
+
+                var effectiveUserSid = userSid;
+                var normalizedPath = path.Trim().Replace('/', '\\');
+                var rootSeparator = normalizedPath.IndexOf('\\');
+                var root = rootSeparator < 0 ? normalizedPath : normalizedPath[..rootSeparator];
+                var subPath = rootSeparator < 0 ? string.Empty : normalizedPath[(rootSeparator + 1)..];
+                if (root.Equals("HKCU", StringComparison.OrdinalIgnoreCase)
+                    || root.Equals("HKEY_CURRENT_USER", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (userContext is null)
+                    {
+                        return CreateFailure("Detailed edit requires the authenticated frontend user for HKCU writes.");
+                    }
+
+                    effectiveUserSid = userContext.Sid;
+                }
+                else if (root.Equals("HKU", StringComparison.OrdinalIgnoreCase)
+                         || root.Equals("HKEY_USERS", StringComparison.OrdinalIgnoreCase))
+                {
+                    var requestedHiveSid = subPath.Split('\\', 2)[0];
+                    if (userContext is null
+                        || !string.Equals(requestedHiveSid, userContext.Sid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return CreateFailure("Detailed edit cannot write a registry hive other than the authenticated frontend user.");
+                    }
+                }
+
+                var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
+                    "SetDetailedEditRuleValue",
+                    GetDetailedEditProtectionPathCandidates(path, userContext),
+                    cancellationToken,
+                    userContext);
+                if (preflight is not null)
+                {
+                    return preflight;
+                }
+
+                WriteDetailedEditRegistryValue(path, keyName, valueKind, value, effectiveUserSid);
             }
             else
             {
@@ -2063,6 +2301,68 @@ public sealed class ContextMenuRegistryCatalog
             await _logger.LogAsync($"Failed to update detailed edit rule value {path}\\{keyName}: {ex.Message}", cancellationToken);
             return CreateFailure(ex.Message);
         }
+    }
+
+    private static IReadOnlyList<string?> GetDetailedEditProtectionPathCandidates(
+        string path,
+        BackendUserContext? userContext)
+    {
+        var normalized = path.Trim().Replace('/', '\\');
+        var separator = normalized.IndexOf('\\');
+        var root = separator < 0 ? normalized : normalized[..separator];
+        var subPath = separator < 0 ? string.Empty : normalized[(separator + 1)..].Trim('\\');
+        const string machineClassesPrefix = @"SOFTWARE\Classes";
+        const string userClassesPrefix = @"Software\Classes";
+
+        if (root.Equals("HKCR", StringComparison.OrdinalIgnoreCase)
+            || root.Equals("HKEY_CLASSES_ROOT", StringComparison.OrdinalIgnoreCase))
+        {
+            var candidates = new List<string?>
+            {
+                $@"HKEY_LOCAL_MACHINE\{machineClassesPrefix}\{subPath}"
+            };
+            if (!string.IsNullOrWhiteSpace(userContext?.Sid))
+            {
+                candidates.Add($@"HKEY_USERS\{userContext.Sid}\{userClassesPrefix}\{subPath}");
+            }
+
+            return candidates;
+        }
+
+        if (root.Equals("HKLM", StringComparison.OrdinalIgnoreCase)
+            || root.Equals("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase))
+        {
+            return subPath.StartsWith(machineClassesPrefix, StringComparison.OrdinalIgnoreCase)
+                ? [$@"HKEY_LOCAL_MACHINE\{subPath}"]
+                : [];
+        }
+
+        if (root.Equals("HKCU", StringComparison.OrdinalIgnoreCase)
+            || root.Equals("HKEY_CURRENT_USER", StringComparison.OrdinalIgnoreCase))
+        {
+            return subPath.StartsWith(userClassesPrefix, StringComparison.OrdinalIgnoreCase)
+                   && !string.IsNullOrWhiteSpace(userContext?.Sid)
+                ? [$@"HKEY_USERS\{userContext.Sid}\{subPath}"]
+                : [];
+        }
+
+        if (root.Equals("HKU", StringComparison.OrdinalIgnoreCase)
+            || root.Equals("HKEY_USERS", StringComparison.OrdinalIgnoreCase))
+        {
+            var userSeparator = subPath.IndexOf('\\');
+            if (userSeparator <= 0
+                || !string.Equals(subPath[..userSeparator], userContext?.Sid, StringComparison.OrdinalIgnoreCase))
+            {
+                return [];
+            }
+
+            var userRelativePath = subPath[(userSeparator + 1)..];
+            return userRelativePath.StartsWith(userClassesPrefix, StringComparison.OrdinalIgnoreCase)
+                ? [$@"HKEY_USERS\{subPath}"]
+                : [];
+        }
+
+        return [];
     }
 
     private async Task SyncEnhanceMenuStateAsync(
@@ -2184,15 +2484,47 @@ public sealed class ContextMenuRegistryCatalog
     /// <summary>
     /// Gets registry Protection Setting Async.
     /// </summary>
-    public async Task<PipeResponse> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken)
+    public async Task<PipeResponse> GetRegistryProtectionSettingAsync(
+        BackendUserContext? userContext,
+        CancellationToken cancellationToken)
     {
-        var settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
-        return new PipeResponse
+        await _registryProtectionTransitionGate.WaitAsync(cancellationToken);
+        try
         {
-            Success = true,
-            Message = "Registry protection setting loaded.",
-            RegistryProtectionEnabled = settings.LockNewContextMenuItems
-        };
+            BackendProtectionSettings? settings = null;
+            string? settingsError = null;
+            try
+            {
+                settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                settingsError = $"The local protection commit record could not be read: {ex.Message}";
+            }
+
+            var observation = ObserveRegistryProtectionState(userContext);
+            var details = observation.Errors
+                .Concat(settingsError is null ? [] : [settingsError])
+                .ToArray();
+            var detailText = details.Length == 0
+                ? string.Empty
+                : $" {string.Join(" ", details)}";
+            await _logger.LogOperationAsync(
+                $"RegistryProtectionStateObserved: PhysicalState={observation.State}, PersistedValue={settings?.LockNewContextMenuItems.ToString() ?? "Unknown"}, ApplicableTargetCount={observation.ApplicableTargetCount}, TargetCount={observation.TargetCount}, Errors={string.Join(" | ", details)}.",
+                CancellationToken.None);
+
+            return new PipeResponse
+            {
+                Success = true,
+                Message = $"Physical registry protection state: {observation.State}.{detailText}",
+                RegistryProtectionEnabled = settings?.LockNewContextMenuItems,
+                RegistryProtectionState = observation.State
+            };
+        }
+        finally
+        {
+            _registryProtectionTransitionGate.Release();
+        }
     }
 
     /// <summary>
@@ -2219,17 +2551,19 @@ public sealed class ContextMenuRegistryCatalog
             {
                 settings = await _protectionSettingsStore.LoadAsync(cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 await _logger.LogOperationAsync(
                     $"RegistryProtectionTransitionCompleted: RequestedEnabled={enable}, Succeeded=false, VerifiedTargetCount=0, FailedTargetCount=0, PersistedValue=Unknown, SettingsSaveAttempted=false, SettingsSaveSucceeded=false, RollbackAttempted=false, RollbackSucceeded=NotApplicable, Exception={ex}",
                     CancellationToken.None);
+                var physicalState = ObserveRegistryProtectionState(userContext);
                 return new PipeResponse
                 {
                     Success = false,
                     ErrorCode = PipeErrorCodes.RegistryProtectionTransitionFailed,
                     Message = $"Registry protection settings could not be loaded: {ex.Message}",
-                    RegistryProtectionEnabled = null
+                    RegistryProtectionEnabled = null,
+                    RegistryProtectionState = physicalState.State
                 };
             }
 
@@ -2243,7 +2577,8 @@ public sealed class ContextMenuRegistryCatalog
                     Success = false,
                     ErrorCode = PipeErrorCodes.RegistryProtectionTransitionFailed,
                     Message = userContextError,
-                    RegistryProtectionEnabled = settings.LockNewContextMenuItems
+                    RegistryProtectionEnabled = settings.LockNewContextMenuItems,
+                    RegistryProtectionState = RegistryProtectionState.Unknown
                 };
             }
 
@@ -2261,24 +2596,99 @@ public sealed class ContextMenuRegistryCatalog
                     CancellationToken.None);
             }
 
+            var physicalObservation = ObserveRegistryProtectionState(userContext);
+            var hasApplicableTargets = physicalObservation.ApplicableTargetCount > 0;
+            var physicalStateMatchesRequest = !hasApplicableTargets
+                || physicalObservation.State == (enable ? RegistryProtectionState.Enabled : RegistryProtectionState.Disabled);
+            var succeeded = result.Succeeded && physicalStateMatchesRequest;
+            var message = result.Succeeded
+                ? physicalStateMatchesRequest
+                    ? "Registry protection setting updated and verified."
+                    : $"Registry protection could not be confirmed after the transition. Physical state is {physicalObservation.State}. {string.Join(" ", physicalObservation.Errors)}"
+                : BuildRegistryProtectionFailureMessage(result);
+
             await _logger.LogOperationAsync(
-                $"RegistryProtectionTransitionCompleted: RequestedEnabled={enable}, Succeeded={result.Succeeded}, VerifiedTargetCount={result.VerifiedTargetCount}, FailedTargetCount={result.FailedTargetCount}, PersistedValue={result.PersistedValue}, SettingsSaveAttempted={result.SettingsSaveAttempted}, SettingsSaveSucceeded={result.SettingsSaveSucceeded}, RollbackAttempted={result.RollbackAttempted}, RollbackSucceeded={result.RollbackSucceeded?.ToString() ?? "NotApplicable"}, SettingsSaveException={result.SettingsSaveError ?? "<none>"}.",
+                $"RegistryProtectionTransitionCompleted: RequestedEnabled={enable}, Succeeded={succeeded}, TransitionSucceeded={result.Succeeded}, PhysicalState={physicalObservation.State}, VerifiedTargetCount={result.VerifiedTargetCount}, FailedTargetCount={result.FailedTargetCount}, PersistedValue={result.PersistedValue}, SettingsSaveAttempted={result.SettingsSaveAttempted}, SettingsSaveSucceeded={result.SettingsSaveSucceeded}, RollbackAttempted={result.RollbackAttempted}, RollbackSucceeded={result.RollbackSucceeded?.ToString() ?? "NotApplicable"}, SettingsSaveException={result.SettingsSaveError ?? "<none>"}, PhysicalObservationErrors={string.Join(" | ", physicalObservation.Errors)}.",
                 CancellationToken.None);
 
             return new PipeResponse
             {
-                Success = result.Succeeded,
-                ErrorCode = result.Succeeded ? null : PipeErrorCodes.RegistryProtectionTransitionFailed,
-                Message = result.Succeeded
-                    ? "Registry protection setting updated and verified."
-                    : BuildRegistryProtectionFailureMessage(result),
-                RegistryProtectionEnabled = result.PersistedValue
+                Success = succeeded,
+                ErrorCode = succeeded ? null : PipeErrorCodes.RegistryProtectionTransitionFailed,
+                Message = message,
+                RegistryProtectionEnabled = result.PersistedValue,
+                RegistryProtectionState = physicalObservation.State
             };
         }
         finally
         {
             _registryProtectionTransitionGate.Release();
         }
+    }
+
+    private (RegistryProtectionState State, int ApplicableTargetCount, int TargetCount, IReadOnlyList<string> Errors)
+        ObserveRegistryProtectionState(BackendUserContext? userContext)
+    {
+        if (!TryValidateRegistryProtectionUserContext(userContext, out var contextError))
+        {
+            return (RegistryProtectionState.Unknown, 0, 0, [contextError]);
+        }
+
+        var stableRootPaths = MonitoredRoots
+            .Select(static root => root.StableRelativePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var targets = CreateRegistryProtectionTargets(stableRootPaths, userContext!.Sid);
+        var states = new List<RegistryProtectionObservedState>();
+        var errors = new List<string>();
+
+        foreach (var target in targets)
+        {
+            RegistryProtectionObservation observation;
+            try
+            {
+                observation = _registryProtectionTargetAccessor.Observe(target);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{target.RegistryPath}: {ex.GetType().Name}: {ex.Message}");
+                continue;
+            }
+
+            if (!observation.Exists)
+            {
+                continue;
+            }
+
+            if (observation.AclState is null
+                || observation.AclState.State == RegistryProtectionObservedState.Unknown)
+            {
+                errors.Add($"{target.RegistryPath}: ACL state is unavailable.");
+                continue;
+            }
+
+            states.Add(observation.AclState.State);
+        }
+
+        RegistryProtectionState state;
+        if (errors.Count > 0)
+        {
+            state = RegistryProtectionState.Unknown;
+        }
+        else if (states.Count == 0 || states.All(static state => state == RegistryProtectionObservedState.Disabled))
+        {
+            state = RegistryProtectionState.Disabled;
+        }
+        else if (states.All(static state => state == RegistryProtectionObservedState.Enabled))
+        {
+            state = RegistryProtectionState.Enabled;
+        }
+        else
+        {
+            state = RegistryProtectionState.Partial;
+        }
+
+        return (state, states.Count, targets.Count, errors);
     }
 
     private static bool TryValidateRegistryProtectionUserContext(
@@ -2502,7 +2912,7 @@ public sealed class ContextMenuRegistryCatalog
                 return CreateFailure("The selected registration changed after discovery; refresh before deleting.",
                     item, PipeErrorCodes.RegistryMutationVerificationFailed);
             var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
-                "DeleteItem", [backendRegistryPath], cancellationToken);
+                "DeleteItem", [backendRegistryPath], cancellationToken, userContext);
             if (preflight is not null)
             {
                 return preflight;
@@ -4292,7 +4702,8 @@ public sealed class ContextMenuRegistryCatalog
             return CreateFailure("The machine PintoStartScreen handler is unavailable or invalid.");
 
         var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync("RecycleBinPinToStart",
-            [RecycleBinPinToStartMutation.FolderPath(sid), RecycleBinPinToStartMutation.DirectoryPath(sid)], cancellationToken);
+            [RecycleBinPinToStartMutation.FolderPath(sid), RecycleBinPinToStartMutation.DirectoryPath(sid)], cancellationToken,
+            userContext);
         if (preflight is not null) return preflight;
 
         var existing = FindRecycleBinPinToStartProvenance(states.GetValueOrDefault(item.Id), sid);
@@ -4494,7 +4905,7 @@ public sealed class ContextMenuRegistryCatalog
             var correlationId = Guid.NewGuid();
             if (child.SourceKind == ShellSubMenuSourceKind.SubCommands)
             {
-                var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync("SetShellSubMenuItemEnabled", [parent.BackendRegistryPath], cancellationToken);
+                var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync("SetShellSubMenuItemEnabled", [parent.BackendRegistryPath], cancellationToken, userContext);
                 if (preflight is not null) return preflight;
                 var before = parentKey.GetValue("SubCommands")?.ToString() ?? string.Empty;
                 var reference = child.ReferenceName!;
@@ -4536,7 +4947,7 @@ public sealed class ContextMenuRegistryCatalog
                 var target = ResolveSubMenuShellPath(parent, parentKey, child.SourceKind);
                 var keyName = child.KeyName;
                 var childPath = $@"{target.BackendPath}\{keyName}";
-                var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync("SetShellSubMenuItemEnabled", [childPath], cancellationToken);
+                var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync("SetShellSubMenuItemEnabled", [childPath], cancellationToken, userContext);
                 if (preflight is not null) return preflight;
                 var childEntry = parent with
                 {

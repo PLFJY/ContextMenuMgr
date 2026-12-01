@@ -45,7 +45,7 @@ Scoop architecture=64bit/32bit/arm64 各精确选择对应 SC EXE。hash 由脚�
 
 旧 GitHub Releases 和 Stable/Beta Scoop 包身份不变。当前生成器只接受完整的新 SC Portable EXE 资产集；处理缺少 EXE 或混合新旧资产的历史 Release 会失败，不回退 ZIP、不以版本 cutoff 猜布局。v1.8.1 ZIP 只保留给既有用户升级行为验证；其真实固定 manifest 和发布 ZIP 见[Portable 基线迁移证据](portable-refactoring-baseline.md#旧-portable-迁移输入)。
 
-生成的 EXE 保存为 `ContextMenuManagerPlus.Portable.exe`，shortcut 仍使用 Stable/Beta 既有显示名。Scoop 直接解包该 EXE，不调用 installer/post-install，不注册或启动 Service，也不要求 Scoop 安装本身提权。Portable 在启动时请求管理员权限；设置、状态、备份、ProbeHost 缓存等留在版本目录的 `Data` junction，persist 仍为各包各自的 `Data`。Stable 与 Beta 数据目录互不共享。Notes 简要说明 Single-file Portable、启动提权、已有 Service 需先停止以及保护/监控是 Installer 能力；Beta 继续附带回归警告。License 仍为 GPL-3.0-only。
+生成的 EXE 保存为 `ContextMenuManagerPlus.Portable.exe`，shortcut 仍使用 Stable/Beta 既有显示名。Scoop 直接解包该 EXE，不调用 installer/post-install，不注册或启动 Service，也不要求 Scoop 安装本身提权。Portable 在启动时请求管理员权限；设置、状态、备份、ProbeHost 缓存等留在版本目录的 `Data` junction，persist 仍为各包各自的 `Data`。Stable 与 Beta 数据目录互不共享。Notes 简要说明 Single-file Portable、启动提权、已有 Service 需先停止、Portable 可独立启用且退出后仍生效的 Registry Write Protection，以及连续后台监控和审批仍属 Installer 能力；Beta 继续附带回归警告。License 仍为 GPL-3.0-only。
 
 `release-metadata.json`、`release-assets.json`、`scoop/*.json`、`winget/*.yaml` 和 staging `winget-validation-output.txt` 上传到 `build/package-managers` 对应 artifact。hash 是下载所得，不是 fixture；package 脚本没有重新验证主 EXE/installer PE 与 filename 的映射，仍需上游构建/layout 和实际安装检查。
 

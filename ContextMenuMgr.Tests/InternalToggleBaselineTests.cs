@@ -95,10 +95,12 @@ public sealed class InternalToggleBaselineTests
             var stateStore = new ContextMenuStateStore(Path.Combine(root, "state.json"), logger,
                 TestHostIdentityProvider.CreateForCurrentUser(logger));
             var protection = new BackendProtectionSettingsStore(Path.Combine(root, "protection.json"), logger);
+            var protectionAcl = new MutableProtectionTargetAccessor();
             var catalog = new ContextMenuRegistryCatalog(
                 logger, stateStore,
                 new RegistryBackupService(Path.Combine(root, "backups"), logger),
-                protection);
+                protection,
+                protectionAcl);
             var context = new BackendUserContext(
                 WindowsIdentity.GetCurrent().User!.Value,
                 Environment.UserName,
@@ -128,6 +130,7 @@ public sealed class InternalToggleBaselineTests
             await protection.SaveAsync(
                 new BackendProtectionSettings { LockNewContextMenuItems = true },
                 CancellationToken.None);
+            protectionAcl.Enabled = true;
             using (var key = Registry.CurrentUser.CreateSubKey(relativePath, writable: true)!)
             using (var command = key.CreateSubKey("command", writable: true)!)
             {
@@ -138,6 +141,7 @@ public sealed class InternalToggleBaselineTests
             await protection.SaveAsync(
                 new BackendProtectionSettings { LockNewContextMenuItems = false },
                 CancellationToken.None);
+            protectionAcl.Enabled = false;
 
             var committed = false;
             var retryDeadline = DateTimeOffset.UtcNow.AddSeconds(15);
@@ -463,6 +467,37 @@ public sealed class InternalToggleBaselineTests
                 try { Directory.Delete(root, recursive: true); }
                 catch (IOException) { /* Asynchronous diagnostic logging may still be closing. */ }
             }
+        }
+    }
+
+    private sealed class MutableProtectionTargetAccessor : IRegistryProtectionTargetAccessor
+    {
+        public bool Enabled { get; set; }
+
+        public RegistryProtectionObservation Observe(RegistryProtectionTarget target)
+        {
+            if (!target.SubKeyPath.EndsWith(@"Software\Classes\*\shell", StringComparison.OrdinalIgnoreCase))
+            {
+                return RegistryProtectionObservation.Missing;
+            }
+
+            var security = new System.Security.AccessControl.RegistrySecurity();
+            if (Enabled) RegistryProtectionAcl.ApplyProtectionRules(security);
+            return new RegistryProtectionObservation(true, RegistryProtectionAcl.Observe(security));
+        }
+
+        public bool ApplyProtectionState(RegistryProtectionTarget target, bool enabled)
+        {
+            Enabled = enabled;
+            return true;
+        }
+
+        public bool RestoreProtectionState(
+            RegistryProtectionTarget target,
+            RegistryProtectionAclSnapshot previousState)
+        {
+            Enabled = previousState.State == RegistryProtectionObservedState.Enabled;
+            return true;
         }
     }
 }

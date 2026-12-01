@@ -43,6 +43,8 @@ RootInfoBar 的 IsOpen 仍由 InfoBarService/关闭按钮控制，但其自身 V
 
 ## Portable 生命周期设置
 
+Registry Write Protection 是 Installer 与 Portable 都可用的独立 ACL 控件，不跟随 Service/TrayHost 生命周期隐藏。Backend 就绪后，设置页只读观察物理状态；Enabled/Disabled 才同步本地镜像，Partial/Unknown 显示明确状态、刷新和恢复入口。查询失败显示 Unknown，不把旧布尔值呈现成已验证结果。具体物理范围及 transition 语义见[注册表模型](registry-model.md#registry-write-protection)。
+
 SettingsPage 的 `RemovePortableServiceOnExit` 仅在 RuntimePackageManifest 判定 Portable 时显示，三语资源包含退出后台后移除注册、下次可能再次 UAC 的提示。默认 true，旧 JSON 缺字段继承 true，显式 false 保留；KeepBackgroundAfterClose 和 AutoStartOnLogin 仍默认 false。Installer 隐藏并忽略自动移除，即使用户手改 JSON。
 
 AutoStart 与自动移除通过各自命令的 `CanExecute` 互斥：一项开启时另一项不能操作，必须先手动关闭当前项；关闭当前项的命令始终允许，不会替用户关闭另一项。开关用 OneWay 显示已提交状态，操作失败强制刷新绑定以回退控件；不再由属性回调启动异步设置任务。`IsLifecycleSettingsEnabled` 在初次读取、命令执行和 reset 期间统一防重入；AutoStart 命令执行期间显示进度。自动移除只是本地持久偏好，既有 autostart 必须先通过原 verified startup-mode disable 操作关闭，之后才允许开启移除；不会为单独修改 cleanup 弹 UAC。失败恢复旧 UI/设置快照；补偿不确定或存在事务 marker 时禁用两个开关，明确提示先显式安装/修复服务；不能把后端查询失败当作 false 覆盖用户意图。事务期间取消普通窗口关闭，避免前端消失而提升操作继续。KeepBackgroundAfterClose 保持独立，详细事务/失败补偿与安全限制只见[生命周期](runtime-lifecycle.md#portable-启动策略事务)。

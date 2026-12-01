@@ -264,7 +264,7 @@ public sealed class RecycleBinPinToStartTests
     }
 
     [Fact]
-    public async Task CatalogToggle_StoresIndependentProvenanceForTwoUsers()
+    public async Task CatalogToggle_RejectsAnOtherUserWhoseHiveIsNotLoaded()
     {
         if (!OperatingSystem.IsWindows()) return;
         var registry = new FakeRegistry { Handler = Handler };
@@ -273,17 +273,42 @@ public sealed class RecycleBinPinToStartTests
         var second = new BackendUserContext(Sid, "second", "", "", "", null);
         Assert.True((await fixture.Catalog.ApplyDesiredStateAsync(RecycleBinPinToStartMutation.Id,
             false, CancellationToken.None, first)).Success);
-        Assert.True((await fixture.Catalog.ApplyDesiredStateAsync(RecycleBinPinToStartMutation.Id,
-            false, CancellationToken.None, second)).Success);
         var saved = (await fixture.Store.LoadAsync(CancellationToken.None))[RecycleBinPinToStartMutation.Id];
-        Assert.Equal(2, saved.RecycleBinPinToStartProvenances.Count);
+        Assert.Equal(first.Sid, Assert.Single(saved.RecycleBinPinToStartProvenances).UserSid);
+        var writesBeforeOtherUser = registry.WrittenPaths.Count;
+        var rejected = await fixture.Catalog.ApplyDesiredStateAsync(RecycleBinPinToStartMutation.Id,
+            false, CancellationToken.None, second);
+        Assert.False(rejected.Success);
+        Assert.Equal(PipeErrorCodes.RegistryWriteProtectionEnabled, rejected.ErrorCode);
+        Assert.Equal(RegistryProtectionState.Unknown, rejected.RegistryProtectionState);
+        Assert.Equal(writesBeforeOtherUser, registry.WrittenPaths.Count);
+
         Assert.True((await fixture.Catalog.ApplyDesiredStateAsync(RecycleBinPinToStartMutation.Id,
             true, CancellationToken.None, first)).Success);
         saved = (await fixture.Store.LoadAsync(CancellationToken.None))[RecycleBinPinToStartMutation.Id];
-        Assert.Equal(Sid, Assert.Single(saved.RecycleBinPinToStartProvenances).UserSid);
-        var otherState = await fixture.Catalog.GetContextMenuItemStateAsync(RecycleBinPinToStartMutation.Id,
-            new ContextMenuEntry { Id = RecycleBinPinToStartMutation.Id }, CancellationToken.None, second);
-        Assert.False(otherState.Item!.IsEnabled);
+        Assert.Empty(saved.RecycleBinPinToStartProvenances);
+    }
+
+    [Fact]
+    public async Task Mutation_RestoresOneUserWithoutChangingAnotherUsersProvenance()
+    {
+        var registry = new FakeRegistry { Handler = Handler };
+        var mutation = new RecycleBinPinToStartMutation(registry);
+        var firstSid = WindowsIdentity.GetCurrent().User!.Value;
+        var secondSid = Sid;
+
+        var first = await mutation.ExecuteAsync(false, firstSid, Handler, null, _ => Task.CompletedTask);
+        var second = await mutation.ExecuteAsync(false, secondSid, Handler, null, _ => Task.CompletedTask);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        Assert.Null(await mutation.ExecuteAsync(true, firstSid, Handler, first, _ => Task.CompletedTask));
+
+        Assert.True(RecycleBinPinToStartMutation.ValidProvenance(secondSid, Handler, second));
+        Assert.True(RecycleBinPinToStartMutation.Same(
+            registry.Read(RecycleBinPinToStartMutation.FolderPath(secondSid)), second.FolderManaged));
+        Assert.True(RecycleBinPinToStartMutation.Same(
+            registry.Read(RecycleBinPinToStartMutation.DirectoryPath(secondSid)), second.DirectoryManaged));
     }
 
     private sealed class FakeRegistry : IRecycleBinPinToStartRegistry

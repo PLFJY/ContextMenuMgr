@@ -141,6 +141,8 @@ Portable 重开在 Ping/修复之前通过 [PortableServiceStartup](../ContextMe
 
 In-process 启动先取得单实例 mutex、核对 Data 路径和交互用户，然后查询固定 `ContextMenuManagerPlusService` 的 SCM 状态。不存在或已停止即可继续。正在启动或停止时有界等待。运行或暂停时先征得用户确认，再发送普通 SCM Stop，不停止依赖服务。只有重新查询确认服务已停止或不存在才继续。失败和超时显示实际 Windows 错误或最后状态，用户可重试或取消。启动提示、失败文本和标题使用 `Strings.resx` 英文、简体中文及繁体中文资源，按当前 Windows UI 语言显示；MessageBox 按钮由 Windows 提供本地化标签。注册、ImagePath、启动类型和恢复设置保持原状，Portable 退出不重启服务。主机 x64 SC 已实测确认停服，用户随后报告 Installer 前端可恢复 Backend；当前 SCM 查询仍为 Stopped/Automatic，ImagePath 和 LocalSystem account 与安装值一致。明确取消分支、失败/超时交互及停服后的窗口可见性仍需单独验证。
 
+Portable 仍可在设置页显式读取、启用或关闭 Registry Write Protection。它由 In-process Core 对 Installer 与 Portable 共用的物理 HKLM 和当前认证用户 HKU Classes ACL 执行；关闭 Portable 或停止 Windows Service 都不会移除这些 ACL，也不会在下次启动时自动重应用。该能力不包含 Service 的持续监控、自动新项隔离/审批、后台通知或 TrayHost；物理 ACL 观察与转换见[注册表模型](registry-model.md#registry-write-protection)。
+
 新 Service 的前端/TrayHost 识别以预期部署 image path 和 SessionId 核验进程；相同文件名但路径不同或镜像不可读的进程不会被终止。Portable EXE 的名字不决定宿主，可使用下载的版本化名字或任意用户名字；In-process 单实例与宿主模式均不依赖文件名。已发布的旧 Service 二进制仍只按进程名回收前端，无法在本轮远程修复。若旧 Service 因此终止了一个改名 Portable，用户可在旧 Service 完全停止后重新启动 Portable；不要求用户改名或使用自重启机制。
 
 Portable 不轮询服务。Core 请求在入口复查 SCM，状态库加载（可能触发恢复或升级）和提交、设置保存也复查。服务已重启或状态无法确认时拒绝当前操作。这个检查不能阻止旧版在状态读取后启动，也不替代现有原子写入和注册表回滚。

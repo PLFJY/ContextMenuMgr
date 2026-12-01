@@ -186,12 +186,14 @@ File Types / scene（包括 `SystemFileAssociations`）根不必属于常规 `Mo
 
 ## Registry Write Protection
 
-Registry Write Protection 的设置值不是“用户最后一次点击的值”，而是 ACL 已完成收敛的提交标记。后端从 `MonitoredRoots` 的 distinct `StableRelativePath` 派生 HKLM 与 frontend `HKEY_USERS\<SID>` target，先读取每个现存 root 的 DACL，再修改并 fresh read-back。只有全部 applicable target 验证成功才写 `backend-protection-settings.json`。
+Registry Write Protection 的 `backend-protection-settings.json` 是该运行时数据目录最后一次成功转换的提交记录，不是物理 ACL 的事实来源。Installer 与 Portable 使用各自的数据目录，但两者的设置页都从 `MonitoredRoots` 的 distinct `StableRelativePath` 派生 HKLM 与已认证前端用户 `HKEY_USERS\<SID>` target，并直接观察 DACL。`GetRegistryProtectionSetting` 只读：所有现存 target 均受保护时报告 Enabled，均未受保护或没有现存 target 时报告 Disabled，目标混合或规则不完整时报告 Partial，身份/hive 无效或任一目标不可读时报告 Unknown；缺失 key 不等于访问失败。查询不修复 ACL，也不从提交记录覆盖物理观察结果。
+
+显式 `SetRegistryProtectionSetting` 从当前 ACL 状态收敛到用户请求的状态，因此可恢复 Partial；只有所有适用 target 完成修改和 fresh read-back 后才保存本地提交记录。启用前读取每个目标的原始 ACL，观察不完整时不开始启用。普通菜单注册表写入的 preflight 同样以物理 ACL 为准，不依赖某个 Installer/Portable 数据目录里的旧布尔值；受保护、部分受保护或状态未知时均拒绝相关写入并提示用户在设置页处理。
 
 - 禁用部分失败时保留 persisted true，已成功移除的 ACL 不回滚；重试继续收敛剩余 root。
 - 启用部分失败或启用后的设置保存失败时，只恢复本次操作前观察到的保护语义；不得移除原有保护规则。
 - 禁用后的设置保存失败不重新加锁。
-- 缺少 frontend SID 或 user hive 未加载时，在任何 HKLM/HKU mutation 前失败。
+- 缺少认证 frontend SID 或对应 `HKEY_USERS\<SID>` hive 未加载时，在任何 HKLM/HKU mutation 前失败；不能用服务 HKCU 或另一个登录用户替代。
 - Windows 可能合并等价 DENY ACE；验证按 SID、rights、inheritance/propagation 语义而不是 ACE 数量判断。
 - 禁用只修改 Builtin Users / Authenticated Users 的显式目标 DENY rights `CreateSubKey | SetValue`，保留其它 rights、无关 ACE 和 inherited ACE。
 - Registry Write Protection transition 使用独立 gate，不与状态库 gate 耦合。

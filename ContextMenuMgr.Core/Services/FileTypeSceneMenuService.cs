@@ -64,6 +64,7 @@ public sealed class FileTypeSceneMenuService
     public async Task<PipeResponse> CreateSceneMenuItemAsync(
         CreateSceneMenuItemRequest request,
         Guid? operationId,
+        BackendUserContext? userContext,
         CancellationToken cancellationToken)
     {
         try
@@ -97,7 +98,8 @@ public sealed class FileTypeSceneMenuService
                 var preflight = await _catalog.CreateRegistryWriteProtectionPreflightFailureAsync(
                     "CreateSceneShellVerb",
                     [targetRoot],
-                    cancellationToken);
+                    cancellationToken,
+                    userContext);
                 if (preflight is not null)
                 {
                     return preflight with { ClientOperationId = operationId };
@@ -116,7 +118,8 @@ public sealed class FileTypeSceneMenuService
                 var preflight = await _catalog.CreateRegistryWriteProtectionPreflightFailureAsync(
                     "CreateSceneShellExHandler",
                     [targetRoot],
-                    cancellationToken);
+                    cancellationToken,
+                    userContext);
                 if (preflight is not null)
                 {
                     return preflight with { ClientOperationId = operationId };
@@ -162,7 +165,8 @@ public sealed class FileTypeSceneMenuService
                 var fallback = await _catalog.CreateRegistryWriteProtectionPreflightFailureAsync(
                     "CreateSceneMenuItemFallback",
                     [targetRoot],
-                    cancellationToken);
+                    cancellationToken,
+                    userContext);
                 if (fallback is not null)
                 {
                     return fallback with { ClientOperationId = operationId };

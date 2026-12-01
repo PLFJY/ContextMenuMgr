@@ -12,7 +12,6 @@ namespace ContextMenuMgr.Frontend.Services;
 public sealed class DetailedEditRuleService
 {
     private readonly IBackendClient _backendClient;
-    private readonly FrontendSettingsService _settingsService;
     private readonly LocalizationService _localization;
     private readonly Func<string?>? _interactiveUserSid;
 #if CONTEXTMENUMGR_IN_PROCESS
@@ -22,9 +21,8 @@ public sealed class DetailedEditRuleService
     /// <summary>
     /// Initializes a new instance of the <see cref="DetailedEditRuleService"/> class.
     /// </summary>
-    public DetailedEditRuleService(IBackendClient backendClient, FrontendSettingsService settingsService,
-        LocalizationService localization)
-        : this(backendClient, settingsService, localization, null
+    public DetailedEditRuleService(IBackendClient backendClient, LocalizationService localization)
+        : this(backendClient, localization, null
 #if CONTEXTMENUMGR_IN_PROCESS
             , null
 #endif
@@ -34,7 +32,6 @@ public sealed class DetailedEditRuleService
 
     internal DetailedEditRuleService(
         IBackendClient backendClient,
-        FrontendSettingsService settingsService,
         LocalizationService localization,
         Func<string?>? interactiveUserSid = null
 #if CONTEXTMENUMGR_IN_PROCESS
@@ -43,7 +40,6 @@ public sealed class DetailedEditRuleService
         )
     {
         _backendClient = backendClient;
-        _settingsService = settingsService;
         _localization = localization;
         _interactiveUserSid = interactiveUserSid;
 #if CONTEXTMENUMGR_IN_PROCESS
@@ -164,13 +160,6 @@ public sealed class DetailedEditRuleService
     {
         if (clause.StorageKind == RuleStorageKind.Registry)
         {
-            if (RegistryProtectionDialog.ShouldBlockProtectedPathMutation(_settingsService, clause.Path))
-            {
-                throw new BackendRequestException(
-                    _localization.Translate("RegistryProtectionBlocksEditMessage"),
-                    Contracts.PipeErrorCodes.RegistryWriteProtectionEnabled);
-            }
-
 #if CONTEXTMENUMGR_IN_PROCESS
             var (scope, _) = DetailedEditRegistryTarget.Parse(clause.Path);
             var userSid = scope == DetailedEditRegistryTarget.Scope.Machine ? null : GetCurrentUserSid();

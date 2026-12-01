@@ -72,7 +72,7 @@ foreach ($assetName in $expectedPortableAssets.Keys) {
 
 $notes = @(
     'Single-file Portable application. It requests administrator elevation when launched and keeps settings and menu state in its persistent Data directory.',
-    'An existing Context Menu Manager Plus Service may need to be stopped before first launch. Background monitoring and protection remain Installer capabilities.'
+    'An existing Context Menu Manager Plus Service may need to be stopped before first launch. Portable includes standalone Registry Write Protection that persists after exit; continuous background monitoring and approval workflows remain Installer capabilities.'
 )
 
 if ($metadata.channel -eq 'beta') {

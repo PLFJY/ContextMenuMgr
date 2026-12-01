@@ -338,12 +338,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
                 return false;
             }
 
-            if (RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry))
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return false;
-            }
-
             var resolution = await SetEnabledOperationResolver.ExecuteAsync(
                 _backendClient, item.Entry, enable,
                 BackendRequestBudgets.ClassicMutation,
@@ -458,13 +452,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
                 return;
             }
 
-            if (!item.IsDeleted
-                && RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry))
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return;
-            }
-
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var updated = item.IsDeleted
                 ? await _backendClient.UndoDeleteAsync(item.Id, cts.Token)
@@ -504,8 +491,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
         var deleting = !item.IsDeleted;
         if (cancellationToken.IsCancellationRequested)
             return new(FileTypeBatchOperationStatus.Cancelled);
-        if (deleting && (ProtectedMenuItemGuard.IsProtectedFileTypeBatchDeleteItem(item)
-            || RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry)))
+        if (deleting && ProtectedMenuItemGuard.IsProtectedFileTypeBatchDeleteItem(item))
             return new(FileTypeBatchOperationStatus.Skipped);
         try
         {
@@ -914,12 +900,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
                 return false;
             }
 
-            if (RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry))
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return false;
-            }
-
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var updated = await _backendClient.SetShellAttributeAsync(item.Id, attribute, enable, cts.Token);
             if (updated is not null)
@@ -954,12 +934,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
     {
         try
         {
-            if (RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry))
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return false;
-            }
-
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var updated = await _backendClient.SetDisplayTextAsync(item.Id, textValue, cts.Token);
             if (updated is not null)
@@ -997,12 +971,6 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
                 return false;
             }
 
-            if (RegistryProtectionDialog.ShouldBlockNormalContextMenuRegistryMutation(_settingsService, item.Entry))
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return false;
-            }
-
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var updated = await _backendClient.SetCommandTextAsync(item.Id, commandText, cts.Token);
             if (updated is not null)
@@ -1033,7 +1001,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
     /// <summary>
     /// Gets registry Protection Setting Async.
     /// </summary>
-    public async Task<bool> GetRegistryProtectionSettingAsync()
+    public async Task<RegistryProtectionState> GetRegistryProtectionSettingAsync()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         return await _backendClient.GetRegistryProtectionSettingAsync(cts.Token);
@@ -1042,7 +1010,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
     /// <summary>
     /// Sets registry Protection Setting Async.
     /// </summary>
-    public async Task<bool> SetRegistryProtectionSettingAsync(bool enable)
+    public async Task<RegistryProtectionState> SetRegistryProtectionSettingAsync(bool enable)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         return await _backendClient.SetRegistryProtectionSettingAsync(enable, cts.Token);

@@ -28,6 +28,7 @@ internal static class InProcessBackendCapabilities
             or PipeCommand.GetContextMenuItemState or PipeCommand.InspectOpenWithSources or PipeCommand.GetShellNewOrderLock
             or PipeCommand.SetWin11ApplicationEnabled or PipeCommand.GetSpecialMenuItemState or PipeCommand.DeleteFileTypeBatchItem
             or PipeCommand.GetFileTypeBatchItemState or PipeCommand.PurgeDeletedItems or PipeCommand.SetDocumentIconRepair
+            or PipeCommand.GetRegistryProtectionSetting or PipeCommand.SetRegistryProtectionSetting
             => InProcessBackendRoute.Shared,
 
         // Service lifecycle, background policy and obsolete commands.

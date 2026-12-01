@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using ContextMenuMgr.Backend.Services;
+using ContextMenuMgr.Contracts;
 using Microsoft.Win32;
 using Xunit;
 
@@ -224,6 +225,114 @@ public sealed class RegistryProtectionTransitionTests
     }
 
     [Fact]
+    public async Task GetSetting_ReportsPhysicalAclStateInsteadOfThePersistedCommitRecord()
+    {
+        var directory = CreateTemporaryDirectory();
+        try
+        {
+            var accessor = new FakeTargetAccessor([], initiallyEnabled: false) { CreateUnknownTargetsOnDemand = true };
+            var store = new FakeSettingsStore(initialValue: true);
+            var catalog = CreateCatalog(directory, store, accessor);
+            var userContext = CreateCurrentUserContext();
+
+            var disabled = await catalog.GetRegistryProtectionSettingAsync(userContext, CancellationToken.None);
+            Assert.True(disabled.Success);
+            Assert.Equal(RegistryProtectionState.Disabled, disabled.RegistryProtectionState);
+            Assert.True(disabled.RegistryProtectionEnabled);
+            Assert.Equal(0, store.SaveCount);
+            Assert.Equal(0, accessor.TotalApplyCount);
+
+            foreach (var state in accessor.States)
+            {
+                RegistryProtectionAcl.ApplyProtectionRules(state.Security);
+            }
+
+            var enabled = await catalog.GetRegistryProtectionSettingAsync(userContext, CancellationToken.None);
+            Assert.True(enabled.Success);
+            Assert.Equal(RegistryProtectionState.Enabled, enabled.RegistryProtectionState);
+            Assert.True(enabled.RegistryProtectionEnabled);
+            Assert.Equal(0, store.SaveCount);
+            Assert.Equal(0, accessor.TotalApplyCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetSetting_ReportsPartialAndUnknownWithoutTreatingThemAsDisabled()
+    {
+        var directory = CreateTemporaryDirectory();
+        try
+        {
+            var accessor = new FakeTargetAccessor([], initiallyEnabled: false) { CreateUnknownTargetsOnDemand = true };
+            var store = new FakeSettingsStore(initialValue: false);
+            var catalog = CreateCatalog(directory, store, accessor);
+            var userContext = CreateCurrentUserContext();
+            var firstState = await catalog.GetRegistryProtectionSettingAsync(userContext, CancellationToken.None);
+            Assert.Equal(RegistryProtectionState.Disabled, firstState.RegistryProtectionState);
+
+            var partialTarget = accessor.States.First();
+            partialTarget.Security.AddAccessRule(RegistryProtectionAcl.CreateProtectionRules()[0]);
+            var partial = await catalog.GetRegistryProtectionSettingAsync(userContext, CancellationToken.None);
+            Assert.Equal(RegistryProtectionState.Partial, partial.RegistryProtectionState);
+            Assert.False(partial.RegistryProtectionEnabled);
+
+            partialTarget.ObserveFailuresRemaining = 1;
+            var unknown = await catalog.GetRegistryProtectionSettingAsync(userContext, CancellationToken.None);
+            Assert.Equal(RegistryProtectionState.Unknown, unknown.RegistryProtectionState);
+            Assert.False(unknown.RegistryProtectionEnabled);
+            Assert.Equal(0, accessor.TotalApplyCount);
+            Assert.Equal(0, store.SaveCount);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProtectionPreflight_UsesPhysicalAclRatherThanStaleSettings()
+    {
+        var directory = CreateTemporaryDirectory();
+        try
+        {
+            var accessor = new FakeTargetAccessor([], initiallyEnabled: false) { CreateUnknownTargetsOnDemand = true };
+            var store = new FakeSettingsStore(initialValue: true);
+            var catalog = CreateCatalog(directory, store, accessor);
+            var userContext = CreateCurrentUserContext();
+            const string targetPath = @"Folder\shell";
+
+            var unprotected = await catalog.CreateRegistryWriteProtectionPreflightFailureAsync(
+                "Test",
+                [targetPath],
+                CancellationToken.None,
+                userContext);
+            Assert.Null(unprotected);
+
+            var target = new RegistryProtectionTarget(
+                RegistryHive.Users,
+                $@"HKEY_USERS\{userContext.Sid}\Software\Classes\{targetPath}",
+                $@"{userContext.Sid}\Software\Classes\{targetPath}");
+            RegistryProtectionAcl.ApplyProtectionRules(accessor.State(target).Security);
+
+            var protectedResult = await catalog.CreateRegistryWriteProtectionPreflightFailureAsync(
+                "Test",
+                [targetPath],
+                CancellationToken.None,
+                userContext);
+            Assert.NotNull(protectedResult);
+            Assert.Equal(PipeErrorCodes.RegistryWriteProtectionEnabled, protectedResult.ErrorCode);
+            Assert.Equal(RegistryProtectionState.Enabled, protectedResult.RegistryProtectionState);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ResetStateDatabase_DoesNotResetProtectionPersistenceWithoutAclTransition()
     {
         var directory = CreateTemporaryDirectory();
@@ -318,8 +427,24 @@ public sealed class RegistryProtectionTransitionTests
             Assert.True(accessor.ApplyProtectionState(target, enabled: true));
             Assert.Equal(RegistryProtectionObservedState.Enabled, accessor.Observe(target).AclState?.State);
 
+            var deniedWrite = Record.Exception(() =>
+            {
+                using var writable = Registry.Users.OpenSubKey(
+                    relativePath,
+                    RegistryKeyPermissionCheck.ReadWriteSubTree,
+                    RegistryRights.SetValue)
+                    ?? throw new InvalidOperationException("The disposable ACL test key disappeared.");
+                writable.SetValue("WriteProtectionProbe", "blocked", RegistryValueKind.String);
+            });
+            Assert.True(deniedWrite is UnauthorizedAccessException or System.Security.SecurityException,
+                $"Expected the protected ACL to deny a value write, got {deniedWrite?.GetType().Name ?? "no exception"}.");
+
             Assert.True(accessor.ApplyProtectionState(target, enabled: false));
             Assert.Equal(RegistryProtectionObservedState.Disabled, accessor.Observe(target).AclState?.State);
+            using var writableAfterDisable = Registry.Users.OpenSubKey(relativePath, writable: true)
+                ?? throw new InvalidOperationException("The disposable ACL test key disappeared after unlock.");
+            writableAfterDisable.SetValue("WriteProtectionProbe", "allowed", RegistryValueKind.String);
+            Assert.Equal("allowed", writableAfterDisable.GetValue("WriteProtectionProbe"));
         }
         finally
         {
@@ -361,6 +486,19 @@ public sealed class RegistryProtectionTransitionTests
         var directory = Path.Combine(Path.GetTempPath(), $"ContextMenuMgr.Tests.{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         return directory;
+    }
+
+    private static BackendUserContext CreateCurrentUserContext()
+    {
+        var sid = WindowsIdentity.GetCurrent().User?.Value
+            ?? throw new InvalidOperationException("The current test identity has no SID.");
+        return new BackendUserContext(
+            sid,
+            Environment.UserName,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            SessionId: null);
     }
 
     private sealed class FakeSettingsStore : IRegistryProtectionSettingsStore

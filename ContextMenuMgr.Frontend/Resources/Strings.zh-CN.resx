@@ -678,7 +678,28 @@
     <value>从注册表权限层面禁止新增右键菜单</value>
   </data>
   <data name="LockNewContextMenuItemsDescription" xml:space="preserve">
-    <value>会给受监控的 Shell 根路径加上拒绝写入权限。即使后台守护程序退出，普通进程也无法继续往这些位置新增右键菜单项。</value>
+    <value>会在受监控的 Shell 根路径应用范围受限的注册表 ACL。即使 ContextMenuMgrPlus 关闭，Windows 仍会执行这些规则。安装版和便携版读取同一组物理 ACL，但各自保留独立的 Data 目录。启用保护时，部分应用安装程序和驱动程序可能失败。</value>
+  </data>
+  <data name="RegistryProtectionState.Enabled" xml:space="preserve">
+    <value>已启用 — 已核实物理注册表 ACL。</value>
+  </data>
+  <data name="RegistryProtectionState.Disabled" xml:space="preserve">
+    <value>已关闭 — 当前没有适用的保护 ACL。</value>
+  </data>
+  <data name="RegistryProtectionState.Partial" xml:space="preserve">
+    <value>保护状态不完整或不一致。选择“启用保护”以完成保护，或选择“关闭保护”以移除保护。</value>
+  </data>
+  <data name="RegistryProtectionState.Unknown" xml:space="preserve">
+    <value>无法核实物理保护状态。可选择“启用保护”或“关闭保护”以显式尝试恢复。</value>
+  </data>
+  <data name="RegistryProtection.Enable" xml:space="preserve">
+    <value>启用保护</value>
+  </data>
+  <data name="RegistryProtection.Disable" xml:space="preserve">
+    <value>关闭保护</value>
+  </data>
+  <data name="RegistryProtection.Refresh" xml:space="preserve">
+    <value>刷新状态</value>
   </data>
   <data name="Win11ModernContextMenuDisabledLabel" xml:space="preserve">
     <value>禁用 Win11 新版右键菜单</value>
@@ -1519,9 +1540,6 @@
   </data>
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>当前已开启“禁用右键菜单添加选项”，普通右键菜单注册表位置已被锁定。请先在设置中关闭该选项后，再进行添加、编辑、禁用或删除操作。</value>
-  </data>
-  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
-    <value>此注册表位置受注册表 ACL 或 Installer 保护策略保护。Portable 不会更改注册表权限。请使用 Installer 检查保护设置，或选择其他菜单项。</value>
   </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>打开设置</value>

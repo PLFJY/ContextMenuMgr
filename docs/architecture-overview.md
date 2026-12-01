@@ -18,6 +18,8 @@
 
 当前只有两种公开分发：Installer 是多文件 Frontend + LocalSystem Service + TrayHost；Portable 是要求管理员权限的单文件 In-process Frontend/Core，不包含 Service、TrayHost 或持续监控。`ContextMenuManagerPlus.exe` 是 assembly/默认输出名，不作为 Portable 的运行时身份；用户可任意重命名。
 
+Registry Write Protection 是按需的物理 ACL 管理能力，不依赖 Service monitor：Installer 和 Portable 都通过自己的 BackendCore 设置读取/收敛同一批 HKLM 与当前已认证用户 HKU Classes ACL。两种包的数据目录和提交记录仍相互独立；设置页和写入 preflight 以物理 ACL 为准。Portable 关闭后 ACL 保留，持续监控、运行时隔离/审批、TrayHost 和后台通知仍只属于 Service 宿主。
+
 ## 组合与数据流
 
 ```mermaid

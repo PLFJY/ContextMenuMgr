@@ -153,6 +153,7 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 - **Classic context menu management**: browse file, folder, directory background, desktop background, drive, library, This PC, Recycle Bin, and related scenes; enable, disable, delete, undo delete, edit some display names, inspect commands, and open registry / CLSID / file locations.
 - **Windows 11 modern menu management**: enumerate modern entries, inspect package / publisher / context type / COM Server information, and enable or disable user-level entries.
 - **Approval queue and notifications**: new items appear on the approvals page, grouped by logical item when needed; TrayHost can show a notification and open the frontend.
+- **Portable edition**: runs without installing the Service, TrayHost, continuous monitoring, automatic quarantine/approval, or background notifications. Its Settings page can still enable or disable Registry Write Protection; those registry ACLs remain in effect after the app closes.
 - **External change tracking**: distinguishes runtime and offline additions, modifications, and re-enabling; confirmed missing entries leave the monitoring baseline, while deletion backups remain recovery-only.
 - **File type and rule pages**: covers shortcuts, UWP shortcuts, executables, custom extensions, perceived types, directory types, Enhance Menu, Detailed Edit, and custom registry paths.
 - **Settings page**: language, theme, log level, start with Windows, service install / repair / uninstall, Explorer restart, data folder shortcuts, and registry protection switches.

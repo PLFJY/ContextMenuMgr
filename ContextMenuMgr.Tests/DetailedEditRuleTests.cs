@@ -33,7 +33,7 @@ public sealed class DetailedEditRuleTests
 #endif
         await using var client = new BackendClient(transport, cache, new MenuListActivityService());
 
-        await new DetailedEditRuleService(client, settings, localization, () => Sid)
+        await new DetailedEditRuleService(client, localization, () => Sid)
             .WriteBooleanAsync(rule, false, default);
 
         Assert.Equal(new[] { "1", "1" }, requests.Select(request => request.RuleValue));

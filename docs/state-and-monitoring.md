@@ -150,7 +150,7 @@ generic consistency 只保留无法自动归一化的真实注册表结构冲突
 
 UI 通知基线由 `WorkspaceNotificationState` 分开保存常规/WPS 去重，不能反向建立持久 baseline。WPS 前端审核刷新启动先等五秒，成功后间隔十五秒，失败指数退避到六十秒，主快照加载与该循环分开。该循环同时同步有界 OpenWith 持久审核查询，通知、页面进入、主刷新及 reset 也请求同步，不在 UI 新建高频 Applications 全扫描。查询失败保留既有队列及徽标数量。WPS 检测范围与处置见[SpecialMenu](special-menus.md#wps-与-microsoft-office-共存)。
 
-重置通过 `ResetStateDatabase`，持有 catalog/store gates 删除 current、backup、临时 generation 和当前 host 的删除备份；OpenWith rules/reviews/baseline 同时撤销。随后完整快照采纳当前物理状态，重置不会自动启用旧禁用项。Registry Write Protection 的设置文件和 ACL 独立，不能只删保护设置来假装解锁。
+状态库通过 `ResetStateDatabase` 重置：持有 catalog/store gates 删除 current、backup、临时 generation 和当前 host 的删除备份；OpenWith rules/reviews/baseline 同时撤销。随后完整快照采纳当前物理状态，重置不会自动启用旧禁用项。Registry Write Protection 的提交记录和 ACL 独立；状态库 reset 不改变 ACL，也不能只删提交记录来假装解锁。设置页的完整软件设置 reset 会先显式关闭并验证物理 ACL，失败时停止 reset。
 
 ## 验证与维护
 

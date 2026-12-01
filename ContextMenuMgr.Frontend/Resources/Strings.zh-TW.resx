@@ -678,7 +678,28 @@
     <value>從登錄檔權限層級禁止新增快顯功能表</value>
   </data>
   <data name="LockNewContextMenuItemsDescription" xml:space="preserve">
-    <value>會給受監視的 Shell 根路徑加上拒絕寫入權限。即使背景常駐程式結束，一般處理程序也無法繼續往這些位置新增快顯功能表項目。</value>
+    <value>會在受監視的 Shell 根路徑套用範圍受限的登錄檔 ACL。即使 ContextMenuMgrPlus 關閉，Windows 仍會執行這些規則。安裝版與可攜版會讀取相同的實體 ACL，但各自保留獨立的 Data 資料夾。啟用保護時，部分應用程式安裝程式與驅動程式可能失敗。</value>
+  </data>
+  <data name="RegistryProtectionState.Enabled" xml:space="preserve">
+    <value>已啟用 — 已核實實體登錄檔 ACL。</value>
+  </data>
+  <data name="RegistryProtectionState.Disabled" xml:space="preserve">
+    <value>已關閉 — 目前沒有適用的保護 ACL。</value>
+  </data>
+  <data name="RegistryProtectionState.Partial" xml:space="preserve">
+    <value>保護狀態不完整或不一致。選擇「啟用保護」以完成保護，或選擇「關閉保護」以移除保護。</value>
+  </data>
+  <data name="RegistryProtectionState.Unknown" xml:space="preserve">
+    <value>無法核實實體保護狀態。可選擇「啟用保護」或「關閉保護」以明確嘗試復原。</value>
+  </data>
+  <data name="RegistryProtection.Enable" xml:space="preserve">
+    <value>啟用保護</value>
+  </data>
+  <data name="RegistryProtection.Disable" xml:space="preserve">
+    <value>關閉保護</value>
+  </data>
+  <data name="RegistryProtection.Refresh" xml:space="preserve">
+    <value>重新整理狀態</value>
   </data>
   <data name="Win11ModernContextMenuDisabledLabel" xml:space="preserve">
     <value>停用 Win11 新版右鍵選單</value>
@@ -1519,9 +1540,6 @@
   </data>
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>目前已啟用「停用右鍵選單項目新增」，普通右鍵選單登錄檔位置已被鎖定。請先在設定中關閉此選項後，再進行新增、編輯、停用或刪除操作。</value>
-  </data>
-  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
-    <value>此登錄檔位置受到登錄檔 ACL 或 Installer 保護原則保護。Portable 不會變更登錄檔權限。請使用 Installer 檢查保護設定，或選擇其他選單項目。</value>
   </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>開啟設定</value>

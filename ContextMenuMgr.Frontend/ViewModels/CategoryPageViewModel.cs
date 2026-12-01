@@ -264,12 +264,6 @@ public partial class CategoryPageViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (_settingsService.Current.LockNewContextMenuItems)
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return;
-            }
-
             var request = new CreateSceneMenuItemRequest
             {
                 SceneKind = ContextMenuSceneKind.CustomRegistryPath,

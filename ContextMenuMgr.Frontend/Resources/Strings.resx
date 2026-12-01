@@ -678,7 +678,28 @@ Continue anyway? (Not recommended)</value>
     <value>Block new context menu items at the registry permission level</value>
   </data>
   <data name="LockNewContextMenuItemsDescription" xml:space="preserve">
-    <value>Adds deny write rules to the monitored shell roots so ordinary processes cannot add new context menu entries even when the backend is not running.</value>
+    <value>Applies narrowly scoped registry ACL rules to the monitored shell roots. Windows enforces these rules after ContextMenuMgrPlus closes. Installer and Portable observe the same physical ACLs while keeping separate Data folders. Some application installers and drivers may fail while protection is enabled.</value>
+  </data>
+  <data name="RegistryProtectionState.Enabled" xml:space="preserve">
+    <value>Enabled — physical registry ACLs are verified.</value>
+  </data>
+  <data name="RegistryProtectionState.Disabled" xml:space="preserve">
+    <value>Disabled — no applicable protection ACLs are present.</value>
+  </data>
+  <data name="RegistryProtectionState.Partial" xml:space="preserve">
+    <value>Partial or inconsistent protection. Choose Enable to complete it or Disable to remove it.</value>
+  </data>
+  <data name="RegistryProtectionState.Unknown" xml:space="preserve">
+    <value>Physical protection state could not be verified. Choose Enable or Disable to request an explicit recovery.</value>
+  </data>
+  <data name="RegistryProtection.Enable" xml:space="preserve">
+    <value>Enable protection</value>
+  </data>
+  <data name="RegistryProtection.Disable" xml:space="preserve">
+    <value>Disable protection</value>
+  </data>
+  <data name="RegistryProtection.Refresh" xml:space="preserve">
+    <value>Refresh state</value>
   </data>
   <data name="Win11ModernContextMenuDisabledLabel" xml:space="preserve">
     <value>Disable Windows 11 modern context menu</value>
@@ -1519,9 +1540,6 @@ Continue anyway? (Not recommended)</value>
   </data>
   <data name="RegistryProtectionBlocksEditMessage" xml:space="preserve">
     <value>“Disable context menu item additions” is currently enabled, so normal context-menu registry locations are locked. Please turn this option off in Settings before adding, editing, disabling, or deleting menu items.</value>
-  </data>
-  <data name="PortableRegistryProtectionBlocksEditMessage" xml:space="preserve">
-    <value>This registry location is protected by a registry ACL or an Installer protection policy. Portable does not change registry permissions. Use the Installer to review its protection settings, or choose a different menu item.</value>
   </data>
   <data name="RegistryProtectionOpenSettingsText" xml:space="preserve">
     <value>Open Settings</value>

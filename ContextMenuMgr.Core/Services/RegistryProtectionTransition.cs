@@ -138,8 +138,15 @@ internal sealed class RegistryProtectionTransition
 
         // Enabling cannot be rolled back safely unless every applicable target's
         // pre-operation protection semantics were observed first.
-        if (requestedEnabled && targetResults.Any(static target => target.Error is not null))
+        if (requestedEnabled && targetResults.Any(static target =>
+                target.Error is not null || (target.Exists && target.PreviousAclState is null)))
         {
+            foreach (var targetResult in targetResults.Where(static target =>
+                         target.Exists && target.PreviousAclState is null && target.Error is null))
+            {
+                targetResult.Error = "ACL state could not be observed before enable.";
+            }
+
             return result;
         }
 

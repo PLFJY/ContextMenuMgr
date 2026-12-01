@@ -129,8 +129,7 @@
                     FontWeight="SemiBold"
                     Text="{Binding ProtectionTitle}" />
                 <Grid Margin="0,12,0,0">
-                    <ui:Flyout IsOpen="{Binding IsRegistryProtectionWarningFlyoutOpen, Mode=TwoWay}" Placement="Top"
-                               Visibility="{Binding IsServiceHosting, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ui:Flyout IsOpen="{Binding IsRegistryProtectionWarningFlyoutOpen, Mode=TwoWay}" Placement="Top">
                         <StackPanel Width="340">
                             <ui:TextBlock
                                 FontWeight="SemiBold"
@@ -150,6 +149,7 @@
                                     Appearance="Primary"
                                     Command="{Binding ConfirmRegistryProtectionWarningCommand}"
                                     Content="{Binding RegistryProtectionWarningConfirmText}"
+                                    IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}"
                                     Icon="{ui:SymbolIcon Symbol=Checkmark24}" />
                                 <ui:Button
                                     Appearance="Secondary"
@@ -160,15 +160,48 @@
                         </StackPanel>
                     </ui:Flyout>
 
-                    <ui:ToggleSwitch Content="{Binding LockNewContextMenuItemsLabel}" IsChecked="{Binding LockNewContextMenuItems, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsServiceHosting, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <ui:ToggleSwitch
+                        Content="{Binding LockNewContextMenuItemsLabel}"
+                        IsChecked="{Binding LockNewContextMenuItems, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}"
+                        Visibility="{Binding IsRegistryProtectionToggleVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                 </Grid>
                 <ui:TextBlock
                     Margin="0,8,0,0"
                     Opacity="0.72"
+                    Text="{Binding RegistryProtectionStateText}"
+                    TextWrapping="Wrap" />
+                <ui:TextBlock
+                    Margin="0,6,0,0"
+                    Opacity="0.72"
                     Text="{Binding LockNewContextMenuItemsDescription}"
-                    TextWrapping="Wrap"
-                    Visibility="{Binding IsServiceHosting, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    TextWrapping="Wrap" />
+                <StackPanel
+                    Margin="0,10,0,0"
+                    Orientation="Horizontal"
+                    Visibility="{Binding IsRegistryProtectionRecoveryVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ui:Button
+                        Margin="0,0,8,0"
+                        Command="{Binding OpenRegistryProtectionEnableFlyoutCommand}"
+                        Content="{Binding RegistryProtectionEnableText}"
+                        IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}" />
+                    <ui:Button
+                        Command="{Binding DisableRegistryProtectionCommand}"
+                        Content="{Binding RegistryProtectionDisableText}"
+                        IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}" />
+                </StackPanel>
+                <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                    <ProgressBar
+                        Width="120"
+                        Height="4"
+                        Margin="0,7,10,0"
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsRegistryProtectionBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <ui:Button
+                        Command="{Binding RefreshRegistryProtectionCommand}"
+                        Content="{Binding RegistryProtectionRefreshText}"
+                        IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}" />
+                </StackPanel>
                 <ui:ToggleSwitch
                     Margin="0,16,0,0"
                     Content="{Binding Win11ModernContextMenuDisabledLabel}"

@@ -486,7 +486,7 @@ internal sealed class BackendClient : IBackendClient
     /// <summary>
     /// Gets registry Protection Setting Async.
     /// </summary>
-    public async Task<bool> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken)
+    public async Task<RegistryProtectionState> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken)
     {
         var response = await SendRequestAsync(
             new PipeRequest
@@ -495,13 +495,13 @@ internal sealed class BackendClient : IBackendClient
             },
             cancellationToken);
 
-        return response.RegistryProtectionEnabled ?? false;
+        return response.RegistryProtectionState ?? RegistryProtectionState.Unknown;
     }
 
     /// <summary>
     /// Sets registry Protection Setting Async.
     /// </summary>
-    public async Task<bool> SetRegistryProtectionSettingAsync(bool enable, CancellationToken cancellationToken)
+    public async Task<RegistryProtectionState> SetRegistryProtectionSettingAsync(bool enable, CancellationToken cancellationToken)
     {
         var response = await SendRequestAsync(
             new PipeRequest
@@ -511,7 +511,7 @@ internal sealed class BackendClient : IBackendClient
             },
             cancellationToken);
 
-        return response.RegistryProtectionEnabled ?? enable;
+        return response.RegistryProtectionState ?? RegistryProtectionState.Unknown;
     }
 
     /// <summary>
@@ -1069,7 +1069,8 @@ internal sealed class BackendClient : IBackendClient
 
             if (!response.Success)
                 throw new BackendRequestException(response.Message, response.ErrorCode,
-                    response.RegistryProtectionEnabled, response.RemovedItemIds);
+                    response.RegistryProtectionEnabled, response.RemovedItemIds,
+                    response.RegistryProtectionState);
 
             _recentLocalOperations.MarkCompleted(request.ClientOperationId);
             return response;

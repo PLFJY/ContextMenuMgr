@@ -33,6 +33,34 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
     private bool _suppressWin11ContextMenuSync;
     private bool _win11SettingStateKnown;
     private readonly SemaphoreSlim _win11SettingGate = new(1, 1);
+    private readonly SemaphoreSlim _registryProtectionSettingGate = new(1, 1);
+
+    [ObservableProperty]
+    public partial bool IsRegistryProtectionBusy { get; private set; }
+
+    public RegistryProtectionState ObservedRegistryProtectionState { get; private set; } = RegistryProtectionState.Unknown;
+
+    public bool IsRegistryProtectionToggleVisible => ObservedRegistryProtectionState is
+        RegistryProtectionState.Disabled or RegistryProtectionState.Enabled;
+
+    public bool IsRegistryProtectionRecoveryVisible => ObservedRegistryProtectionState is
+        RegistryProtectionState.Partial or RegistryProtectionState.Unknown;
+
+    public bool IsRegistryProtectionInteractionEnabled => _workspace.IsBackendReady && !IsRegistryProtectionBusy;
+
+    public string RegistryProtectionStateText => _localization.Translate(ObservedRegistryProtectionState switch
+    {
+        RegistryProtectionState.Disabled => "RegistryProtectionState.Disabled",
+        RegistryProtectionState.Partial => "RegistryProtectionState.Partial",
+        RegistryProtectionState.Enabled => "RegistryProtectionState.Enabled",
+        _ => "RegistryProtectionState.Unknown"
+    });
+
+    public string RegistryProtectionEnableText => _localization.Translate("RegistryProtection.Enable");
+
+    public string RegistryProtectionDisableText => _localization.Translate("RegistryProtection.Disable");
+
+    public string RegistryProtectionRefreshText => _localization.Translate("RegistryProtection.Refresh");
 
     [ObservableProperty]
     public partial bool IsWin11ContextMenuSettingEnabled { get; set; }
@@ -445,6 +473,12 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!IsRegistryProtectionInteractionEnabled || !IsRegistryProtectionToggleVisible)
+        {
+            RestoreRegistryProtectionToggleFromObservedState();
+            return;
+        }
+
         if (_pendingRegistryProtectionEnable && !value)
         {
             _pendingRegistryProtectionEnable = false;
@@ -452,16 +486,15 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (value && !_settingsService.Current.LockNewContextMenuItems)
+        if (value && ObservedRegistryProtectionState != RegistryProtectionState.Enabled)
         {
-            _pendingRegistryProtectionEnable = true;
-            IsRegistryProtectionWarningFlyoutOpen = true;
+            OpenRegistryProtectionWarning();
             return;
         }
 
         _pendingRegistryProtectionEnable = false;
         IsRegistryProtectionWarningFlyoutOpen = false;
-        _ = UpdateRegistryProtectionSettingAsync(value);
+        _ = UpdateRegistryProtectionSettingAsync(false);
     }
 
     partial void OnWin11ModernContextMenuDisabledChanged(bool value)
@@ -490,9 +523,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         }
 
         _pendingRegistryProtectionEnable = false;
-        _suppressProtectionSync = true;
-        LockNewContextMenuItems = false;
-        _suppressProtectionSync = false;
+        RestoreRegistryProtectionToggleFromObservedState();
     }
 
     [RelayCommand]
@@ -649,12 +680,37 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         if (_pendingRegistryProtectionEnable)
         {
             _pendingRegistryProtectionEnable = false;
-            _suppressProtectionSync = true;
-            LockNewContextMenuItems = false;
-            _suppressProtectionSync = false;
+            RestoreRegistryProtectionToggleFromObservedState();
         }
 
         IsRegistryProtectionWarningFlyoutOpen = false;
+    }
+
+    [RelayCommand]
+    private void OpenRegistryProtectionEnableFlyout()
+    {
+        if (!IsRegistryProtectionInteractionEnabled)
+        {
+            return;
+        }
+
+        OpenRegistryProtectionWarning();
+    }
+
+    [RelayCommand]
+    private Task DisableRegistryProtectionAsync()
+        => IsRegistryProtectionInteractionEnabled
+            ? UpdateRegistryProtectionSettingAsync(false)
+            : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task RefreshRegistryProtectionAsync()
+        => LoadRegistryProtectionSettingAsync();
+
+    private void OpenRegistryProtectionWarning()
+    {
+        _pendingRegistryProtectionEnable = true;
+        IsRegistryProtectionWarningFlyoutOpen = true;
     }
 
     [RelayCommand]
@@ -756,12 +812,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
 
             if (IsPortablePackage) { _settingsService.ReloadLifecycleSettings(); RestoreLifecycleToggles(); }
 
-            var registryProtectionEnabled = await _workspace.SetRegistryProtectionSettingAsync(false);
-            if (registryProtectionEnabled)
-            {
-                throw new InvalidOperationException(
-                    _localization.Translate("MaintenanceResetRegistryProtectionFailed"));
-            }
+            await EnsureRegistryProtectionDisabledForResetAsync();
 
             if (IsWin11ModernContextMenuSupported)
                 await SaveWin11ContextMenuSettingAsync(false);
@@ -807,13 +858,9 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            if (ex is BackendRequestException { RegistryProtectionEnabled: not null } backendException)
+            if (ex is BackendRequestException { RegistryProtectionState: not null } backendException)
             {
-                var authoritativeValue = backendException.RegistryProtectionEnabled.Value;
-                _settingsService.UpdateLockNewContextMenuItems(authoritativeValue);
-                _suppressProtectionSync = true;
-                LockNewContextMenuItems = authoritativeValue;
-                _suppressProtectionSync = false;
+                ApplyRegistryProtectionState(backendException.RegistryProtectionState.Value);
             }
 
             await FrontendMessageBox.ShowErrorAsync(
@@ -837,6 +884,8 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         IsWin11ContextMenuSettingEnabled = false;
         try
         {
+            await EnsureRegistryProtectionDisabledForResetAsync();
+
             if (IsWin11ModernContextMenuSupported)
                 await SaveWin11ContextMenuSettingAsync(false);
 
@@ -845,6 +894,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             RemovePortableServiceOnExit = _settingsService.Current.RemovePortableServiceOnExit;
             ShowTrayIcon = _settingsService.Current.ShowTrayIcon;
             LockNewContextMenuItems = _settingsService.Current.LockNewContextMenuItems;
+            await LoadRegistryProtectionSettingAsync();
 
             _localization.SelectedLanguage = AppLanguageOption.System;
             SelectedLanguage = AvailableLanguages.FirstOrDefault(item => item.Option == AppLanguageOption.System) ?? AvailableLanguages[0];
@@ -862,6 +912,11 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            if (ex is BackendRequestException { RegistryProtectionState: not null } backendException)
+            {
+                ApplyRegistryProtectionState(backendException.RegistryProtectionState.Value);
+            }
+
             await FrontendMessageBox.ShowErrorAsync(ex.Message, _localization.Translate("DebugToolsTitle"));
         }
         finally
@@ -933,6 +988,10 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RegistryProtectionWarningText));
         OnPropertyChanged(nameof(RegistryProtectionWarningConfirmText));
         OnPropertyChanged(nameof(RegistryProtectionWarningCloseText));
+        OnPropertyChanged(nameof(RegistryProtectionStateText));
+        OnPropertyChanged(nameof(RegistryProtectionEnableText));
+        OnPropertyChanged(nameof(RegistryProtectionDisableText));
+        OnPropertyChanged(nameof(RegistryProtectionRefreshText));
         OnPropertyChanged(nameof(ServiceSettingsTitle));
         OnPropertyChanged(nameof(InstallOrRepairServiceText));
         OnPropertyChanged(nameof(ForceRepairServiceText));
@@ -988,20 +1047,82 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
 
     private async Task LoadRegistryProtectionSettingAsync()
     {
+        await _registryProtectionSettingGate.WaitAsync();
+        SetRegistryProtectionBusy(true);
         try
         {
-            var enabled = await _workspace.GetRegistryProtectionSettingAsync();
+            if (_disposed || !_workspace.IsBackendReady)
+            {
+                if (!_disposed)
+                {
+                    ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
+                }
+                return;
+            }
+
+            ApplyRegistryProtectionState(await _workspace.GetRegistryProtectionSettingAsync());
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
+            }
+            FrontendDebugLog.Warning("SettingsPageViewModel", $"Failed to observe Registry Write Protection state: {ex.Message}");
+        }
+        finally
+        {
+            SetRegistryProtectionBusy(false);
+            _registryProtectionSettingGate.Release();
+        }
+    }
+
+    private void ApplyRegistryProtectionState(RegistryProtectionState state)
+    {
+        ObservedRegistryProtectionState = state;
+        if (state is RegistryProtectionState.Enabled or RegistryProtectionState.Disabled)
+        {
+            var enabled = state == RegistryProtectionState.Enabled;
             _suppressProtectionSync = true;
-            LockNewContextMenuItems = enabled;
+            try
+            {
+                LockNewContextMenuItems = enabled;
+            }
+            finally
+            {
+                _suppressProtectionSync = false;
+            }
             _settingsService.UpdateLockNewContextMenuItems(enabled);
         }
-        catch
+
+        OnPropertyChanged(nameof(ObservedRegistryProtectionState));
+        OnPropertyChanged(nameof(RegistryProtectionStateText));
+        OnPropertyChanged(nameof(IsRegistryProtectionToggleVisible));
+        OnPropertyChanged(nameof(IsRegistryProtectionRecoveryVisible));
+    }
+
+    private void RestoreRegistryProtectionToggleFromObservedState()
+    {
+        if (ObservedRegistryProtectionState is not (RegistryProtectionState.Enabled or RegistryProtectionState.Disabled))
         {
+            return;
+        }
+
+        _suppressProtectionSync = true;
+        try
+        {
+            LockNewContextMenuItems = ObservedRegistryProtectionState == RegistryProtectionState.Enabled;
         }
         finally
         {
             _suppressProtectionSync = false;
         }
+    }
+
+    private void SetRegistryProtectionBusy(bool busy)
+    {
+        IsRegistryProtectionBusy = busy;
+        OnPropertyChanged(nameof(IsRegistryProtectionInteractionEnabled));
     }
 
     private void SetWin11ContextMenuMirror(bool disabled)
@@ -1049,6 +1170,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         try
         {
 #if CONTEXTMENUMGR_IN_PROCESS
+            await LoadRegistryProtectionSettingAsync();
             await LoadWin11ModernContextMenuSettingAsync();
 #else
             // Load auto-start setting from backend (async, non-blocking)
@@ -1093,47 +1215,95 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(ContextMenuWorkspaceService.IsBackendReady)) return;
+        OnPropertyChanged(nameof(IsRegistryProtectionInteractionEnabled));
         if (!_workspace.IsBackendReady)
         {
             IsLifecycleSettingsEnabled = false;
             IsWin11ContextMenuSettingEnabled = false;
+            ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
         }
         else if (!_settingsService.IsLifecycleTransitionInProgress) _ = LoadInitialSettingsAsync();
     }
 
     private async Task UpdateRegistryProtectionSettingAsync(bool value)
     {
-        var previous = _settingsService.Current.LockNewContextMenuItems;
-
+        await _registryProtectionSettingGate.WaitAsync();
+        SetRegistryProtectionBusy(true);
         try
         {
-            var actualValue = await _workspace.SetRegistryProtectionSettingAsync(value);
-            _settingsService.UpdateLockNewContextMenuItems(actualValue);
-
-            if (actualValue != value)
+            if (_disposed || !_workspace.IsBackendReady)
             {
-                _suppressProtectionSync = true;
-                LockNewContextMenuItems = actualValue;
+                ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
+                return;
             }
+
+            ApplyRegistryProtectionState(await _workspace.SetRegistryProtectionSettingAsync(value));
         }
         catch (Exception ex)
         {
-            var authoritativeValue = ex is BackendRequestException
+            if (_disposed)
             {
-                RegistryProtectionEnabled: not null
-            } backendException
-                ? backendException.RegistryProtectionEnabled.Value
-                : previous;
-            _settingsService.UpdateLockNewContextMenuItems(authoritativeValue);
-            _suppressProtectionSync = true;
-            LockNewContextMenuItems = authoritativeValue;
+                return;
+            }
+
+            var observedState = ex is BackendRequestException { RegistryProtectionState: not null } backendException
+                ? backendException.RegistryProtectionState.Value
+                : RegistryProtectionState.Unknown;
+            ApplyRegistryProtectionState(observedState);
             await FrontendMessageBox.ShowErrorAsync(
                 ex.Message,
                 _localization.Translate("ProtectionTitle"));
         }
         finally
         {
-            _suppressProtectionSync = false;
+            SetRegistryProtectionBusy(false);
+            _registryProtectionSettingGate.Release();
+        }
+    }
+
+    private async Task EnsureRegistryProtectionDisabledForResetAsync()
+    {
+        await _registryProtectionSettingGate.WaitAsync();
+        SetRegistryProtectionBusy(true);
+        try
+        {
+            if (_disposed || !_workspace.IsBackendReady)
+            {
+                ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
+                throw new InvalidOperationException(
+                    _localization.Translate("MaintenanceResetRegistryProtectionFailed"));
+            }
+
+            RegistryProtectionState state;
+            try
+            {
+                state = await _workspace.SetRegistryProtectionSettingAsync(false);
+            }
+            catch (Exception ex)
+            {
+                if (ex is BackendRequestException { RegistryProtectionState: not null } backendException)
+                {
+                    ApplyRegistryProtectionState(backendException.RegistryProtectionState.Value);
+                }
+                else
+                {
+                    ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
+                }
+
+                throw;
+            }
+
+            ApplyRegistryProtectionState(state);
+            if (state != RegistryProtectionState.Disabled)
+            {
+                throw new InvalidOperationException(
+                    _localization.Translate("MaintenanceResetRegistryProtectionFailed"));
+            }
+        }
+        finally
+        {
+            SetRegistryProtectionBusy(false);
+            _registryProtectionSettingGate.Release();
         }
     }
 

@@ -45,9 +45,12 @@ public sealed record PipeResponse
     public ShellSubMenuItem? ShellSubMenuItem { get; init; }
 
     /// <summary>
-    /// Gets or sets the registry Protection Enabled.
+    /// Gets or sets the last successfully committed registry protection setting.
     /// </summary>
     public bool? RegistryProtectionEnabled { get; init; }
+
+    /// <summary>Physical registry ACL state; null when an older backend omitted it.</summary>
+    public RegistryProtectionState? RegistryProtectionState { get; init; }
 
     /// <summary>
     /// Gets or sets the special menu items.

@@ -1,4 +1,5 @@
 using System.Reflection;
+using ContextMenuMgr.Contracts;
 using ContextMenuMgr.Frontend.Services;
 using ContextMenuMgr.Frontend.ViewModels;
 using Xunit;
@@ -78,6 +79,38 @@ public sealed class Win11ClassicContextMenuFrontendTests
         Assert.False(fixture.Settings.Current.Win11ModernContextMenuDisabled);
     }
 
+    [Theory]
+    [InlineData(RegistryProtectionState.Disabled, true)]
+    [InlineData(RegistryProtectionState.Partial, false)]
+    public async Task SettingsReset_RequiresVerifiedPhysicalProtectionDisable(
+        RegistryProtectionState backendState,
+        bool expectedSuccess)
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.UpdateLockNewContextMenuItems(true);
+        fixture.Backend.RegistryProtectionResult = backendState;
+        typeof(ContextMenuWorkspaceService).GetProperty(nameof(ContextMenuWorkspaceService.IsBackendReady))!
+            .GetSetMethod(nonPublic: true)!.Invoke(fixture.Workspace, [true]);
+
+        var resetProtection = (Task)typeof(SettingsPageViewModel).GetMethod(
+            "EnsureRegistryProtectionDisabledForResetAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(fixture.Page, null)!;
+
+        if (expectedSuccess)
+        {
+            await resetProtection;
+            Assert.False(fixture.Settings.Current.LockNewContextMenuItems);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => resetProtection);
+            Assert.True(fixture.Settings.Current.LockNewContextMenuItems);
+        }
+
+        Assert.Equal(backendState, fixture.Page.ObservedRegistryProtectionState);
+        Assert.Equal(new[] { false }, fixture.Backend.RequestedProtectionStates);
+    }
+
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "ClassicMenuFrontend-" + Guid.NewGuid().ToString("N"));
@@ -85,6 +118,7 @@ public sealed class Win11ClassicContextMenuFrontendTests
         public SettingsPageViewModel Page { get; }
         public BackendRecorder Backend { get; }
         public ExplorerRestartStateService Restart { get; } = new();
+        public ContextMenuWorkspaceService Workspace => _workspace;
         private readonly ContextMenuWorkspaceService _workspace;
         public Fixture()
         {
@@ -123,6 +157,8 @@ public sealed class Win11ClassicContextMenuFrontendTests
         public List<bool> RequestedStates { get; } = [];
         public int Writes;
         public int Queries;
+        public RegistryProtectionState RegistryProtectionResult = RegistryProtectionState.Disabled;
+        public List<bool> RequestedProtectionStates { get; } = [];
         public List<string> Requests { get; } = [];
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
@@ -133,6 +169,10 @@ public sealed class Win11ClassicContextMenuFrontendTests
             { Writes++; RequestedStates.Add((bool)args![0]!); return Completion.Task; }
             if (name == nameof(IBackendClient.GetWin11ModernContextMenuDisabledAsync))
             { Queries++; return QuerySucceeds ? Task.FromResult(Authoritative) : Task.FromException<bool>(new IOException("Unavailable")); }
+            if (name == nameof(IBackendClient.SetRegistryProtectionSettingAsync))
+            { RequestedProtectionStates.Add((bool)args![0]!); return Task.FromResult(RegistryProtectionResult); }
+            if (name == nameof(IBackendClient.GetRegistryProtectionSettingAsync))
+            { return Task.FromResult(RegistryProtectionResult); }
             if (method.ReturnType == typeof(System.ServiceProcess.ServiceControllerStatus?)) return null;
             if (method.ReturnType == typeof(bool)) return false;
             if (method.ReturnType == typeof(ValueTask)) return ValueTask.CompletedTask;

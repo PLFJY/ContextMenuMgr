@@ -10,7 +10,7 @@
 | --- | --- |
 | `frontend-settings.json` | FrontendSettingsService 的 UI 偏好、本地备注及 Portable 生命周期偏好；不另建后端设置副本 |
 | `context-menu-state.json`、`.bak`、`.tmp-*` | 状态、恢复/归属、OpenWith section；不由前端直接删除 |
-| `backend-protection-settings.json` | Registry Write Protection 提交设置，与 ACL 一起收敛 |
+| `backend-protection-settings.json` | 本数据目录最近一次成功 Registry Write Protection 转换的提交记录；不代表物理 ACL 状态 |
 | `DeletedBackups`、`Quarantine` | 注册表删除恢复与损坏/foreign-host 隔离 |
 | `Programs` | 已启用增强菜单的持久脚本，不能当缓存随意清除 |
 | `portable-startup-transaction.marker` | 未完成 Portable 启动策略事务的删除 veto；提交/验证补偿后清除，异常残留只在显式修复核对后清除 |
@@ -24,6 +24,8 @@ G3 单文件 Portable 把按目标 RID 支持的 ProbeHost native EXE 嵌入 Fro
 
 后端在 logger/store 创建前 best-effort 修复根 ACL，预创建 Logs/Locks，给 Builtin Users Modify 并修复已有子项继承。前端保存设置遇到权限类失败时先走 `RepairRuntimeDataAcl` Pipe 并重试一次；Pipe 不可用才用 bootstrapper `repair-runtime-data-acl`。这是共享文件数据可写性修复，不是菜单注册表保护、ShellNew 解锁或隔离存储。不要把 ProgramData/Portable 文件当成防同机其他用户篡改的安全边界。
 
+Installer 与 Portable 的 `backend-protection-settings.json` 位于各自独立的数据目录，因此不共享提交记录；两者的 Registry Write Protection 设置页和普通写入 preflight 都观察同一物理 ACL。物理状态是权威结果，旧提交值不覆盖它。关闭任一宿主不更改 ACL；用户必须在任一已连接的设置页显式收敛/恢复保护。ACL 的身份、范围和回读规则见[注册表模型](registry-model.md#registry-write-protection)。
+
 `FrontendSettingsFile` 统一设置写入：同目录唯一临时文件、flush-to-disk、原子替换；按规范化路径的具名 mutex 串行短文件事务。提升的 Portable startup-mode 操作只更新两个生命周期字段，保留其它偏好，使用条件式核对防止覆盖外部策略；前端在这段事务期间保存其它偏好时保留磁盘中的生命周期值。初次 Portable 启动持久化默认设置，reset 原子保存默认而不靠删除文件表示策略。后端关机读策略遇到缺失/不可读/损坏不得从默认推导删除权限；前端加载损坏/不可读策略时也将自动移除保守置 false，避免窗口位置等无关保存把损坏文件转成删除授权；具体默认值和 unloaded-hive 保守限制见[生命周期](runtime-lifecycle.md#旧服务式-portable-zip-的自动移除-scm-注册)。共享可写数据仍不是授权边界，SCM 删除还要独立验证身份、实际配置与用户策略。
 
 In-process 在确认固定 Service 停止之前不打开可写状态和设置。Service 重新启动时，入口和提交前的 SCM 检查拒绝当前请求。`Data` reparse point 只接受 Scoop Stable/Beta 包版本目录中精确指向同一 Scoop 根 `persist/<package-id>/Data` 的目标；目标持久目录链自身必须是普通目录。此策略同时支持 `<package-id>/current` junction 转到版本目录，不将任意外部 Data link 当成可迁移/共享数据。Windows NTFS Junction 测试覆盖了 Stable、Beta、current/版本路径及跨包错误目标；真实 Scoop 安装、启动和升级仍需单独验收。已有的原子写入、旧包同步锁和日志锁继续处理各自的短事务。启动失败在所有权验证完成前通过对话框和诊断跟踪报告，避免写正常日志。
@@ -32,7 +34,7 @@ Portable 主 EXE 的默认 basename 是发行约定，不是数据身份；重�
 
 ## Installer 与 Portable 迁移
 
-In-process 保留现有本地 Data 和 Scoop 持久目录。发现当前用户与本机的持久指纹一致、且含遗留审批时，会单独请求确认。只对读回可识别来源的 classic、Win11、WPS 记录取消审批标志。普通启用状态以读回为准。缺失、替换、存在冲突或无法核实的记录保留，删除备份和 OpenWith section 原样保留。持续保护的 ACL 不随审批转换移除。Portable 在普通操作中检查受影响的物理保护根，必要时提示回原运行时核实旧策略。
+In-process 保留现有本地 Data 和 Scoop 持久目录。发现当前用户与本机的持久指纹一致、且含遗留审批时，会单独请求确认。只对读回可识别来源的 classic、Win11、WPS 记录取消审批标志。普通启用状态以读回为准。缺失、替换、存在冲突或无法核实的记录保留，删除备份和 OpenWith section 原样保留。审批转换不改变持续保护 ACL。Portable 的设置页和普通写入 preflight 直接观察物理 ACL；它可显式关闭或恢复部分保护，不读取或修改 Installer 的数据文件。恢复历史状态文件也不等于恢复旧后台保护策略。
 
 转换把原始文件存到 `PortableMigration/approvals-<ID>/before.json`，记录主文件前后 SHA-256。新文件经生产状态解析器验证后以同卷原子替换提交，原 `.bak` 保留。中断后只读回主文件判断已提交或未应用。两个版本都对不上时保留证据并提示人工恢复。没有完成的日志不能授权注册表或 SCM 动作。回退前先关闭所有 Data 写入者，备份当前 Data，再按日志核对恢复前像。恢复历史状态文件不等于恢复旧后台保护策略。
 

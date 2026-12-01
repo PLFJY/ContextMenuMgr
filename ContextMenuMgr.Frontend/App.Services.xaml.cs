@@ -48,15 +48,14 @@ public partial class App
             sp.GetRequiredService<LocalizationService>(), sp.GetRequiredService<InProcessBackendRuntime>().InteractiveUser));
         services.AddSingleton<EnhanceMenuRuleService>(sp => new EnhanceMenuRuleService(
             sp.GetRequiredService<IBackendClient>(), sp.GetRequiredService<LocalizationService>(),
-            sp.GetRequiredService<FrontendSettingsService>(), sp.GetRequiredService<InProcessBackendRuntime>().InteractiveUser));
+            sp.GetRequiredService<InProcessBackendRuntime>().InteractiveUser));
 #else
         services.AddSingleton<RuleDictionaryCatalogService>();
         services.AddSingleton<EnhanceMenuRuleService>();
 #endif
 #if CONTEXTMENUMGR_IN_PROCESS
         services.AddSingleton<DetailedEditRuleService>(sp => new DetailedEditRuleService(
-            sp.GetRequiredService<IBackendClient>(), sp.GetRequiredService<FrontendSettingsService>(),
-            sp.GetRequiredService<LocalizationService>(),
+            sp.GetRequiredService<IBackendClient>(), sp.GetRequiredService<LocalizationService>(),
             () => sp.GetRequiredService<InProcessBackendRuntime>().UserSid,
             sp.GetRequiredService<InProcessBackendRuntime>().InteractiveUser));
 #else

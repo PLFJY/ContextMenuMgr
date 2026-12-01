@@ -484,12 +484,6 @@ public partial class SceneContextMenuTabViewModel : ObservableObject, IDisposabl
 
         try
         {
-            if (_settingsService.Current.LockNewContextMenuItems)
-            {
-                await RegistryProtectionDialog.ShowAsync(_localization);
-                return;
-            }
-
             var commandText = string.IsNullOrWhiteSpace(formData.Arguments)
                 ? formData.TargetPath
                 : $"{formData.TargetPath} {formData.Arguments}";
