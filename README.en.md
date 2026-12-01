@@ -9,6 +9,8 @@
     <span align="center">Context Menu Manager Plus is a powerful utility that helps you manage your Windows context menu and prevent third-party software from filling it with unwanted entries.</span>
   </p>
 
+  <a href="https://trendshift.io/repositories/78311?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-78311" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/78311/daily?language=C%23" alt="PLFJY%2FContextMenuMgr | Trendshift" width="250" height="55"/></a>
+
   ![GitHub Repo stars](https://img.shields.io/github/stars/PLFJY/ContextMenuMgr?style=?style=flat-square)
   ![GitHub License](https://img.shields.io/github/license/PLFJY/ContextMenuMgr)
   ![GitHub Release](https://img.shields.io/github/v/release/PLFJY/ContextMenuMgr)
@@ -35,47 +37,44 @@
 
 `Context Menu Manager Plus` is a Windows context menu management tool.
 
-It is not just a simple enable/disable switcher. It is designed around the following goals:
+It is designed around the following goals:
 
-- intercept new items first, then let the user review them
-- manage classic Windows context menu items
-- manage Windows 11 modern context menu items
-- detect new context menu entries added by third-party software
-- protect context-menu-related registry locations from unwanted modifications
-- provide global search, page-level filtering, and runtime menu analysis
-- keep the app usable through a coordinated frontend / backend service / tray host model
-
-In short, the goal is:
-
-> Turn the Windows context menu from “software can add whatever it wants” into “the user decides what is allowed to stay”.
+- **Intercept new menu items and send them for review**
+- Manage classic Windows context menu items
+- Manage Windows 11 modern context menu items
+- **Detect new context menu entries added by third-party software**
+- Protect context-menu-related registry locations to reduce unwanted entries
+- Provide global search, page-level filtering, and in-depth menu analysis
+- Coordinate the backend service, frontend, and tray host for long-term availability, while keeping the user interface in the user context where possible
 
 The project is built with:
 
 - `.NET 10`
 - `WPF`
-- `WPF-UI`
-- `Named Pipe IPC`
 - `Windows Service`
-- native Win32 tray host
-- isolated ProbeHost helper process
+- Native Win32 tray host
+- Isolated ProbeHost analysis process
 
 ---
 
 ## 📦 Installation
 
-To get started quickly, choose one of the installation methods below:
+Choose one of the installation methods below:
 
 <details open>
 <summary><strong>Download the .exe file from GitHub</strong></summary>
 
-Go to the [GitHub releases](https://github.com/PLFJY/ContextMenuMgr/releases), scroll down and select **Assets** to reveal the installation files, and choose the one that matches your architecture and install scope. For most devices, that would be _x64-self-contained_.
+Go to [GitHub Releases](https://github.com/PLFJY/ContextMenuMgr/releases), scroll down and expand **Assets**, then choose the file that matches your architecture and distribution mode:
+
+- **Installer Setup**: a traditional multi-file installation using Windows Service and TrayHost, with background monitoring, protection, and notifications. For most devices, choose _x64-self-contained-Setup.exe_.
+- **Portable**: one EXE for each architecture and runtime mode. It requests administrator elevation at startup and stores persistent data in a `Data` folder beside the EXE. It does not install or run the Service and does not provide background monitoring or protection. For most devices, choose _x64-self-contained-portable.exe_.
 
 </details>
 
 <details>
 <summary><strong>WinGet</strong></summary>
 
-Download Context Menu Manager Plus from [WinGet](https://github.com/microsoft/winget-cli#installing-the-client). To install Context Menu Manager Plus through WinGet, run the following command from the command line / PowerShell:
+Install Context Menu Manager Plus with [WinGet](https://github.com/microsoft/winget-cli#installing-the-client) by running one of these commands in Command Prompt or PowerShell:
 
 - Latest release (default)
 
@@ -93,7 +92,7 @@ winget install PLFJY.ContextMenuMgrPlus.Beta
 <details>
 <summary><strong>Scoop</strong></summary>
 
-Download Context Menu Manager Plus from [Scoop](https://scoop.sh/). To install Context Menu Manager Plus through Scoop, run the following command from the command line / PowerShell:
+Install Context Menu Manager Plus with [Scoop](https://scoop.sh/) by running one of these commands in Command Prompt or PowerShell:
 
 You need to add our Scoop bucket first:
 
@@ -114,7 +113,7 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 ```
 </details>
 
-## 📚 Table Of Contents
+## 📚 Table of Contents
 
 - [Overview](#-overview)
 - [Installation](#-installation)
@@ -126,12 +125,14 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 - [Contribution Guide](#-contribution-guide)
 - [License](#-license)
 - [References And Acknowledgements](#-references-and-acknowledgements)
+- [Stargazers over time](#-stargazers-over-time)
+- [Other Git mirrors](#other-git-mirrors)
 
 ## ✨ Core Features
 
-- Intercept First, Review Second
+- Intercept New Items, Then Review
 
-  This is the most important design goal of the project. With an established runtime baseline, newly detected regular entries that support safe disabling are disabled and sent for review. First run/reset adopts current state; offline additions are marked as changes. New OpenWith registrations are review-only by default, with persistent protection requiring explicit authorization.
+  This is the project's primary design goal. With an established runtime baseline, newly detected regular menu items that can be safely disabled are disabled first where possible and then sent to Pending Review. The first run and a reset adopt the current state; offline additions are reported as changes only. New OpenWith registrations go to review by default, while persistent protection requires separate authorization.
 
   Available actions:
 
@@ -141,38 +142,37 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 
   This approval-first workflow is the main difference between this project and ordinary context menu managers.
 
-- **Classic and Windows 11 menu support**: handles classic `shell` / `shellex` entries separately from Windows 11 Packaged COM / AppX entries.
-- **Frontend, backend service, and tray host**: the frontend handles interaction, the backend service owns scanning and registry operations, and TrayHost handles notifications and tray access.
-- **Global search and page filtering**: search by title, command, registry path, file path, CLSID, Windows 11 package metadata, and related fields.
-- **Shell Extension Deep Analysis**: probes third-party Shell Extensions through an isolated ProbeHost; probe failures usually do not affect normal menu management.
-- **Registry protection enhancements**: can reduce unwanted context-menu registry writes; temporarily disable it before installing drivers or software that adds menu entries.
-- **Special menu support**: covers New, Send To, Win + X, and other entries that are not ordinary `shell` / `shellex` items.
+- **Classic and Windows 11 menu support**: handles classic `shell` / `shellex` entries and Windows 11 Packaged COM / AppX entries separately.
+- **Backend service, frontend, and tray host**: the frontend handles interaction, the backend service handles scanning and registry operations, and TrayHost provides notifications and tray access.
+- **Global search and page filtering**: search by title, command, registry path, file path, CLSID, Windows 11 package information, and related fields.
+- **Shell Extension Deep Analysis**: probes third-party Shell Extensions through an isolated ProbeHost; failures usually do not affect normal menu management.
+- **Registry protection**: can limit third-party writes to context-menu-related registry locations. **Temporarily disable it before installing drivers or software that writes menu entries; testing has found conflicts with NVIDIA and Intel driver installers.**
+- **Special menu support**: covers New, Send To, Win + X, and other entries that differ from ordinary `shell` / `shellex` items.
 
 ## 🧩 Features
 
-- **Classic context menu management**: browse file, folder, directory background, desktop background, drive, library, This PC, Recycle Bin, and related scenes; enable, disable, delete, undo delete, edit some display names, inspect commands, and open registry / CLSID / file locations.
-- **Windows 11 modern menu management**: enumerate modern entries, inspect package / publisher / context type / COM Server information, and enable or disable user-level entries.
-- **Approval queue and notifications**: new items appear on the approvals page, grouped by logical item when needed; TrayHost can show a notification and open the frontend.
-- **Portable edition**: runs without installing the Service, TrayHost, continuous monitoring, automatic quarantine/approval, or background notifications. Its Settings page can still enable or disable Registry Write Protection; those registry ACLs remain in effect after the app closes.
-- **External change tracking**: distinguishes runtime and offline additions, modifications, and re-enabling; confirmed missing entries leave the monitoring baseline, while deletion backups remain recovery-only.
-- **File type and rule pages**: covers shortcuts, UWP shortcuts, executables, custom extensions, perceived types, directory types, Enhance Menu, Detailed Edit, and custom registry paths.
-- **Settings page**: language, theme, log level, start with Windows, service install / repair / uninstall, Explorer restart, data folder shortcuts, and registry protection switches.
+- **Classic context menu management**: browse file, folder, directory background, desktop background, drive, library, This PC, Recycle Bin, and other scenarios; enable, disable, delete, undo deletion, edit some display names, inspect commands, and open related locations.
+- **Windows 11 modern menu management**: enumerate modern entries, inspect package name, publisher, context type, and COM Server path, and enable or disable user-level entries.
+- **Review queue and notifications**: new entries appear on the Pending Review page and are grouped by logical item; runtime items that support disabling can be quarantined, and TrayHost can notify the user and open the frontend.
+- **External change detection**: distinguishes runtime and offline additions, modifications, and re-enabling. Confirmed missing entries leave the monitoring baseline; deletion backups are kept separately for recovery.
+- **File types and rule pages**: covers shortcuts, UWP shortcuts, executables, custom extensions, perceived types, directory types, Enhance Menu, Detailed Edit, and custom registry paths.
+- **Settings page**: language, theme, log level, start with Windows, service install / repair / uninstall, Explorer restart, logs / state / configuration folders, and the registry protection switch.
 
 ## 📖 Documentation - Chinese Only
 
-Use the [Maintainer Documentation Index](./docs/README.md) for architecture, menu mechanisms, frontend, runtime, build/release, and diagnostics. Detailed technical documents are in Simplified Chinese; contributors start with [AGENTS.md](./AGENTS.md).
+For architecture, menu mechanisms, frontend, runtime, build/release, and troubleshooting, use the [Maintainer Documentation Index](./docs/README.md). Detailed technical documents are in Simplified Chinese. Contributors should start with [AGENTS.md](./AGENTS.md).
 
 ## ⚠️ Notes
 
-* This project modifies the registry. Use it carefully.
-* Delete, disable, ACL protection, and restore operations may be affected by system permissions, security software, or Windows protection mechanisms.
-* Some protected registry roots cannot have their ACL changed in ordinary ways. This is a Windows limitation.
-* Security software may block delete, restore, registry-write, or Shell Extension probing operations.
-* Icon, display-name, command-text, and CLSID metadata resolution are best-effort and cannot cover every third-party item perfectly.
-* Shell Extension Deep Analysis is best-effort. Failure is often expected.
-* User-level items, machine-level items, PackagedCom entries, ShellEx entries, and CLSID-based entries do not all behave the same way.
-* Enabling registry protection may prevent some installers or driver installers from writing context-menu-related entries.
-* Logs are usually more useful than UI messages when diagnosing edge cases.
+- This project modifies the registry. Use it carefully.
+- Delete, disable, ACL protection, and restore operations may be affected by system permissions, security software, or Windows protection mechanisms.
+- Some protected registry roots cannot have their ACL changed through ordinary means. This is a Windows limitation.
+- **Some security software may block deletion, restoration, registry writes, or Shell Extension probing.**
+- Icon, display-name, command-text, and CLSID metadata resolution are best-effort and may not cover every third-party item.
+- Shell Extension Deep Analysis is best-effort; failures are often expected.
+- User-level and machine-level items, PackagedCom, ShellEx, and CLSID entries do not all behave the same way.
+- **Registry protection may prevent some installers or driver installers from writing context-menu entries. Testing has found conflicts with NVIDIA and Intel driver installers; temporarily disable protection before updating drivers.**
+- Logs are usually more useful than UI messages when diagnosing edge cases.
 
 ## 💬 Reporting Issues
 
@@ -188,7 +188,7 @@ When opening an issue, it is very helpful to include:
 
 ## 🤝 Contribution Guide
 
-This project includes built-in development documentation (located in the `docs/` directory), along with `AGENTS.md` and `CLAUDE.md`. You can use majority Agent tools to contribute to this project.
+This project includes development documentation in the `docs/` directory, along with `AGENTS.md` and `CLAUDE.md`. You can use popular Agent tools to contribute to the project.
 
 ## 📄 License
 
@@ -206,4 +206,8 @@ This project draws heavily from the following repositories:
 ## ⭐ Stargazers over time
 [![Stargazers over time](https://starchart.cc/PLFJY/ContextMenuMgr.svg?variant=adaptive)](https://starchart.cc/PLFJY/ContextMenuMgr)
 
-​
+## Other Git mirrors
+
+[![AtomGitStars](https://gitcode.com/PLFJY/ContextMenuMgr/star/new_badge.svg)](https://gitcode.com/PLFJY/ContextMenuMgr)
+
+https://gitcode.com/PLFJY/ContextMenuMgr
