@@ -1,58 +1,55 @@
-# 维护、测试与验收流程
+# 维护与验证流程
 
-约束唯一入口是 [AGENTS.md](../AGENTS.md)，按[文档索引](README.md)选受影响责任并读当前源码；本文只负责工作与验证方法，不再复制权限、状态矩阵或子系统实现。
+## 先确定责任与证据
 
-## 证据等级
+从 [AGENTS](../AGENTS.md) 经[任务索引](README.md)选受影响文档，再沿入口→handler→物理状态→持久化→通知/UI 检查源码。先保存 git status/diff，保留用户改动；明确 process/host、SID/hive/view、Session、权限/第三方 COM 和是否仅 UI。查相关日志或说明不可得，不能由症状直接改安全边界。
 
-| 等级 | 文档应如何表达 |
+| 结论 | 所需证据 |
 | --- | --- |
-| 已核实现有实现 | 指向当前文件/入口，说明可观察行为及失败分支；存在代码不等于现场修复 |
-| 设计契约/必须保持的不变量 | 明确“必须/不得”，与现有局限分开；代码未覆盖时记录缺口，不假装完成 |
-| Windows/硬件/外部集成待验收 | 指出 OS/build、身份/权限、实际调用链与验收结果，未执行不能写通过 |
-| 未解决假设 | 写 Current evidence is insufficient to determine the root cause，并列缺失日志/路径/复现 |
-| 历史兼容 | 仅保留仍支持的格式/签名/行为、归属证据与明确退出条件；不堆旧修复流水账 |
+| 当前实现 | 当前源码/项目/配置与失败分支 |
+| 设计约束 | 明确必须保持的契约，与实现未覆盖限制分开 |
+| runtime 成功 | 实际部署/身份/目标、物理回读、持久提交、可见效果 |
+| 外部发布 | 实际 artifact/asset/commit/PR/checks/平台状态 |
+| 原因未定 | Current evidence is insufficient to determine the root cause，并列缺失日志/路径/复现 |
 
-历史 harness、测试数量和附件观察不能自动充当当前版本的验收结果。验收记录放 PR/commit/对话，避免追加“本次执行”成为长期文档事实。
+历史测试/验收不能继承为当前版本结果。兼容只记机制所有者中的识别条件、支持行为和维护决定；未知版本下限不猜。临时脚本/采样/报告留仓库外或忽略目录，结果留 PR/Issue，不追加长期开发日记。
 
-## 改动前与完成检查
-
-先保存只读 git status/diff，尊重已有用户改动。定位进程、flow、SID/hive/view、Session、存储/权限/第三方 COM 及 UI 范围，查对应时间日志或说明缺失。沿入口→handler→物理状态→持久化→通知/UI 阅读，先确定错误层，再选最小变更。
-
-重构、测试准入/临时资产、生产测试钩子、兼容保留和清理严格遵循 AGENTS，不另维护第二套政策。必要兼容将 released version/格式、被支持行为、可观察退出条件和 Issue/维护决定写在负责该机制的文档中；历史版本不明则明确待核实，不猜版本下限。
-
-完成前搜索被替换名称/paths/callers/resources/docs；删临时测试/产物和无兼容必要的重复实现，更新主文档/索引，review diff/status，报告删除原因、真正执行结果和未执行验收。源码未改不因文档改动新增永久测试/门禁。
-
-## 本地自动验证
+## 选择自动检查
 
 ```powershell
 dotnet build .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj
-dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj
+dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:BackendHostingMode=Service
+dotnet test .\ContextMenuMgr.Tests\ContextMenuMgr.Tests.csproj -c Debug -p:BackendHostingMode=InProcess
 git diff --check
-git diff --stat
 ```
 
-按变更范围选择现有有价值测试，不把全量运行当成默认必需；需要 no-restore 时先确认依赖已还原。Tests 引用实际生产服务与部分前端文件（见 csproj），不是独立部署的 app。Debug native 构建所需 C++/SDK 见[构建](build-and-release.md)。
+按改动风险选择现有非平凡测试，不默认全部跑全量/十二目标；共享代码考虑两宿主。两套全量顺序执行，避免共享 Windows fixture/路径干扰。no-restore 前确认依赖已还原，native 环境见[构建发布](build-and-release.md)。
 
-| 风险 | 现有验证入口示例 | 仍需真实环境 |
+| 风险 | 验证入口示例 | 仍需真实环境 |
 | --- | --- | --- |
-| registry mutation/ACL/provenance | ShellVerbMutationTransactionIntegrationTests、ClassicShellExtensionRegistryMoveTests、ProtectedRegistryMutationTests/PrivilegeTests、RegistryProtectionTransitionTests | 实际 LocalSystem 服务/原目标 ACL/外部安全软件 |
-| state/identity/并发 | ContextMenuStateStoreTests、ExternalChangeStateMachineTests、MutationOutcomeTests、FrontendControlClientTests | 两 SID/Session、profile unload、真实 Pipe 丢响应/SCM |
-| SpecialMenu/Win11 | OpenWithRegistrationTests、ShellNewOrderTransactionTests、Windows11BlockedMutationTests、Packaged*Tests | Explorer、真实安装器 timing、包更新与 Windows build |
-| UI/滚动 | WheelScrollPolicyTests，前端构建 | WPF template/input/真实鼠标/触屏/触摸板 |
-| 发布 | Test-PackageManagerScripts.ps1、Test-Sync-GitCodeRelease.ps1；Test-BetaVersionGate.ps1 是实时 API 门禁 | 真实 assets、外部写权限、PR checks/review/CLA、索引/安装 |
+| 注册表/ACL/provenance | ShellVerbMutationTransactionIntegrationTests、RegistryProtectionTransitionTests、ProtectedRegistryMutationTests | 原目标 ACL、LocalSystem/管理员、外部安装器 |
+| 状态/并发/结果 | ContextMenuStateStoreTests、ExternalChangeStateMachineTests、MutationOutcomeTests | 跨 SID、hive unload、真实 Pipe/关闭 |
+| SpecialMenu/Win11 | OpenWithRegistrationTests、ShellNewOrderTransactionTests、Windows11BlockedMutationTests | Explorer、包/套件更新与恢复 |
+| Portable | InProcessBackendTransportTests、PortableDataOwnershipPolicyTests、PortableArtifactVerifierTests | 跨账户 UAC、Scoop 升级、native extraction ACL |
+| UI/输入 | 前端构建、WheelScrollPolicyTests | 模板/主题/窄窗、鼠标/触板/触屏 |
+| 发布 | Test-PackageManagerScripts.ps1、Test-Sync-GitCodeRelease.ps1 | 实际 assets、winget CLI、token、PR/CLA/平台 |
 
-有些测试改变隔离子进程 token/临时 HKU/HKLM ACL；普通权限会 skip 需要 privilege/LocalSystem 的分支。必须报告 passed/failed/skipped 及 skip 原因，不为过测试改变已安装服务权限。Category=LocalSystem 仅在明确启动的可丢弃 VM/testhost 运行，使用 GUID 测试树和清理句柄，不操作真实 Windows menu keys。临时 Registry/文件夹 fixture 只清理自己创建的对象。
+项目引用和测试可用性以 [Tests csproj](../ContextMenuMgr.Tests/ContextMenuMgr.Tests.csproj) 为准，不在文档维护完整逐类库存。特权 token/HKLM/LocalSystem 场景仅在明确启动的 disposable testhost/VM，使用唯一临时树、清自身对象/ACL，不改真实菜单或已安装服务权限。报告 pass/fail/skip 和 skip 原因，skip 不等于通过；不为文档核查运行这些操作。
 
-## 功能成功的分层验收
+永久测试准入、临时基础设施和生产测试钩子规则只在 AGENTS，不重复另一套政策。模拟后端响应只证明调用/呈现边界，不证明注册表/部署端到端。
 
-mutation 分别核对请求成功、物理路径/raw value/type/ACL、fresh authoritative read、state current/backup、重启与 UI/Explorer。保存失败可以通过锁住真实测试 state 文件、允许读取但拒绝 replace 触发，再查物理回滚，不往生产加故障 callback。外部并发变化时保留第三方结果并报告冲突，不弱化断言制造成功。
+## mutation 与 Windows 验收
 
-timeout、cancel、Pipe broken 先查询结果，不重写。硬杀/断电不能自动继承 catchable rollback 保证。ShellNew/Win11/OpenWith/Installer 每个主文档有各自恢复/未确认边界，验证不得相互代替。
+分别核请求结果、原物理 hive/view/raw value/type/ACL、fresh authoritative read、current/bak/恢复记录、重启持久性及 UI/Explorer。可用真实临时 state 文件锁定/拒 replace 验保存失败，不加生产 fault callbacks；外部修改保留并报告 conflict，不能改断言或盲重试换成功。
 
-外部 workflow 分别记录生成 artifact、验证输出、远端 commit/asset/PR 与最终平台接受；dry-run、manifest generation、PR creation 均不证明发布完成。工作范围若仅文档，不触发 releases、同步、bucket push 或外部 PR。
+timeout/cancel/Pipe broken 先只读核对，仍未知保持 Uncertain。可捕获失败的回滚不保证硬杀/断电恢复；TxR、条件补偿、持久 journal 的作用域以各主文档为准，不能互相套用。
 
-## 文档-only 验证
+Portable 核 Service absent/确认 stop/取消/过渡/重启拒绝、旧 writer 排除、same/foreign-host Data、同/跨账户 UAC、Scoop current/persist、原用户 ProbeHost。Installer 核 SCM+Ping、WTS/RDP/隐藏图标通知、关闭策略和系统 shutdown。实际菜单/文件/安装器验收先备份，在可恢复环境执行；软件开关成功不保证 Windows 菜单兼容。
 
-枚举保留的 Markdown，逐个检查 local link、相对 source path 和 heading anchor（忽略 fenced code 中的示例）；跨目录/URL 编码、重复标题、HTML id/src 也要检查。搜索删除/改名路径的全仓引用，避免漏 README/agent/CI paths。核对命令/默认值与源码/YAML，而不是为了通过链接检查修改 CI。
+## 构建、外部发布与文档检查
 
-最后检查 diff 仅预期文档、无生成物、无安全/恢复/兼容信息意外删除。文档-only 不证明 Windows 集成或外部平台工作，不必为无代码改动运行应用/注册表 tests。维护方式参照 [neo-bpsys-wpf 文档索引](https://github.com/PLFJY/neo-bpsys-wpf/blob/main/docs/README.md) 的按需阅读/单一责任原则；它不是本项目实现事实来源。
+脚本/项目/native 改动沿[构建](build-and-release.md)核 clean/增量/并行、三架构 PE、SC/FD、资源/notices/bundle 及 Installer inventory。真实设备启动/升级独立；外部发布按[包管理器](package-managers.md)逐步核生成、validation、upload/commit/PR、checks/review/CLA/merge/index。dry-run 不验证真实写凭据，PR 创建不代表平台接受。
+
+文档-only 逐个检查 Markdown/HTML 本地链接、图片、source path、URL 编码与 heading anchors，排除 fenced code 示例；全仓搜索删除/改名文档/锚点/源码名称，含 README/agent/CI paths。不触发 Release、GitCode、bucket push 或外部 PR，不因链接检查修改脚本。
+
+收尾删临时产物/测试和无兼容必要的重复实现、更新原权威文档、核无无关 diff。执行 git diff --check、git diff --stat、git status --short，并检查最终 diff。报告真实检查和待验收层；文档检查不宣称 runtime/外部发布通过。

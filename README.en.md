@@ -39,13 +39,13 @@
 
 It is designed around the following goals:
 
-- **Intercept new menu items and send them for review**
+- **Continuously detect and quarantine new items that can be safely disabled, then send them for review (Installer)**
 - Manage classic Windows context menu items
 - Manage Windows 11 modern context menu items
-- **Detect new context menu entries added by third-party software**
+- Detect new context menu entries added by third-party software (Installer)
 - Protect context-menu-related registry locations to reduce unwanted entries
 - Provide global search, page-level filtering, and in-depth menu analysis
-- Coordinate the backend service, frontend, and tray host for long-term availability, while keeping the user interface in the user context where possible
+- Use the Installer service, frontend, and tray host for continuous operation; use elevated Portable for on-demand management
 
 The project is built with:
 
@@ -67,7 +67,9 @@ Choose one of the installation methods below:
 Go to [GitHub Releases](https://github.com/PLFJY/ContextMenuMgr/releases), scroll down and expand **Assets**, then choose the file that matches your architecture and distribution mode:
 
 - **Installer Setup**: a traditional multi-file installation using Windows Service and TrayHost, with background monitoring, protection, and notifications. For most devices, choose _x64-self-contained-Setup.exe_.
-- **Portable**: one EXE for each architecture and runtime mode. It requests administrator elevation at startup and stores persistent data in a `Data` folder beside the EXE. It does not install or run the Service and does not provide background monitoring or protection. For most devices, choose _x64-self-contained-portable.exe_.
+- **Portable**: one EXE for each architecture and runtime mode. It requests administrator elevation at startup and stores persistent data in a `Data` folder beside the EXE. It does not install or run the Service and has no continuous background monitoring, automatic interception, approvals, tray host, or startup integration. Standalone Registry Write Protection is supported and remains effective after exit. If an existing Service is running, Portable asks to stop it before continuing. For most devices, choose _x64-self-contained-portable.exe_.
+
+`self-contained` includes the .NET runtime; `framework-dependent` requires the matching architecture of .NET 10 Desktop Runtime. Both distributions offer x86, x64, and ARM64 builds.
 
 </details>
 
@@ -132,9 +134,9 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 
 - Intercept New Items, Then Review
 
-  This is the project's primary design goal. With an established runtime baseline, newly detected regular menu items that can be safely disabled are disabled first where possible and then sent to Pending Review. The first run and a reset adopt the current state; offline additions are reported as changes only. New OpenWith registrations go to review by default, while persistent protection requires separate authorization.
+  This is an Installer background capability. With an established runtime baseline, new regular items that can be safely disabled are disabled and verified before Pending Review. The first run and a reset adopt the current state; offline regular-menu additions are reported as changes only. Manageable new or changed OpenWith registrations also require verified quarantine before review; continuous automatic protection needs separate authorization. Portable does not provide these background workflows.
 
-  Available actions:
+  Actions for regular menu items:
 
   - `Allow`: allow and enable the item
   - `Keep disabled`: keep the item but leave it disabled
@@ -143,20 +145,20 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
   This approval-first workflow is the main difference between this project and ordinary context menu managers.
 
 - **Classic and Windows 11 menu support**: handles classic `shell` / `shellex` entries and Windows 11 Packaged COM / AppX entries separately.
-- **Backend service, frontend, and tray host**: the frontend handles interaction, the backend service handles scanning and registry operations, and TrayHost provides notifications and tray access.
+- **Installer backend service, frontend, and tray host**: the frontend handles interaction, the backend service handles scanning and registry operations, and TrayHost provides notifications and tray access.
 - **Global search and page filtering**: search by title, command, registry path, file path, CLSID, Windows 11 package information, and related fields.
 - **Shell Extension Deep Analysis**: probes third-party Shell Extensions through an isolated ProbeHost; failures usually do not affect normal menu management.
-- **Registry protection**: can limit third-party writes to context-menu-related registry locations. **Temporarily disable it before installing drivers or software that writes menu entries; testing has found conflicts with NVIDIA and Intel driver installers.**
+- **Standalone Registry Write Protection**: supported in both Installer and Portable. Exiting the app or stopping the Service does not unlock existing protection. **Temporarily disable it and confirm it is off before installing drivers or software that writes menu entries.**
 - **Special menu support**: covers New, Send To, Win + X, and other entries that differ from ordinary `shell` / `shellex` items.
 
 ## 🧩 Features
 
 - **Classic context menu management**: browse file, folder, directory background, desktop background, drive, library, This PC, Recycle Bin, and other scenarios; enable, disable, delete, undo deletion, edit some display names, inspect commands, and open related locations.
 - **Windows 11 modern menu management**: enumerate modern entries, inspect package name, publisher, context type, and COM Server path, and enable or disable user-level entries.
-- **Review queue and notifications**: new entries appear on the Pending Review page and are grouped by logical item; runtime items that support disabling can be quarantined, and TrayHost can notify the user and open the frontend.
-- **External change detection**: distinguishes runtime and offline additions, modifications, and re-enabling. Confirmed missing entries leave the monitoring baseline; deletion backups are kept separately for recovery.
+- **Review queue and notifications (Installer)**: new entries appear on the Pending Review page and are grouped by logical item; runtime items that support disabling can be quarantined, and TrayHost can notify the user and open the frontend.
+- **Continuous external change detection (Installer)**: distinguishes runtime and offline additions, modifications, and re-enabling. Confirmed missing entries leave the monitoring baseline; deletion backups are kept separately for recovery.
 - **File types and rule pages**: covers shortcuts, UWP shortcuts, executables, custom extensions, perceived types, directory types, Enhance Menu, Detailed Edit, and custom registry paths.
-- **Settings page**: language, theme, log level, start with Windows, service install / repair / uninstall, Explorer restart, logs / state / configuration folders, and the registry protection switch.
+- **Settings page**: language, theme, log level, start with Windows, service install / repair / uninstall, Explorer restart, logs / state / configuration folders, and the registry protection switch. Service, tray, and startup settings are Installer-only.
 
 ## 📖 Documentation - Chinese Only
 
@@ -171,7 +173,7 @@ For architecture, menu mechanisms, frontend, runtime, build/release, and trouble
 - Icon, display-name, command-text, and CLSID metadata resolution are best-effort and may not cover every third-party item.
 - Shell Extension Deep Analysis is best-effort; failures are often expected.
 - User-level and machine-level items, PackagedCom, ShellEx, and CLSID entries do not all behave the same way.
-- **Registry protection may prevent some installers or driver installers from writing context-menu entries. Testing has found conflicts with NVIDIA and Intel driver installers; temporarily disable protection before updating drivers.**
+- **Registry Write Protection may prevent software or driver installers, including NVIDIA/Intel installation scenarios, from writing menu-related entries. Temporarily disable it before installing or updating them. Exiting Portable or stopping the Service does not remove ACL protection.**
 - Logs are usually more useful than UI messages when diagnosing edge cases.
 
 ## 💬 Reporting Issues

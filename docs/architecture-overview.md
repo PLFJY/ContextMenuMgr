@@ -1,68 +1,54 @@
 # 架构与模块职责
 
-本文负责进程组合、源码入口与数据流。具体机制各有唯一主文档，任务导航见[文档索引](README.md)。
+## 宿主与能力
 
-## 模块地图
+宿主由 `BackendHostingMode` 编译选择，默认 `Service`；不能根据设置、EXE 名称或 Service 文件是否存在切换。公开分发只有以下两种，构建契约见[构建发布](build-and-release.md)。
 
-[ContextMenuMgr.slnx](../ContextMenuMgr.slnx) 包含以下六个生产项目和 Tests。版本集中在 [Directory.Build.props](../Directory.Build.props)，构建以项目声明的 TFM、依赖和复制目标为准。
-
-| 模块 | 入口与输出 | 职责 |
+| 能力 | Installer | Portable |
 | --- | --- | --- |
-| Frontend | [App.xaml.cs](../ContextMenuMgr.Frontend/App.xaml.cs)、[App.Services.xaml.cs](../ContextMenuMgr.Frontend/App.Services.xaml.cs)；`ContextMenuManagerPlus.exe` | WPF/WPF-UI、DI/MVVM、导航、搜索、设置、Pipe 客户端；服务维护时启动 bootstrapper，深入分析时启动 ProbeHost |
-| Backend | [Program.cs](../ContextMenuMgr.Backend/Program.cs)、[BackendRuntime](../ContextMenuMgr.Backend/Hosting/BackendRuntime.cs)；`ContextMenuManagerPlus.Service.exe` | LocalSystem、SCM、WTS、Pipe server 和持续监控宿主。`--service-bootstrap` 是同一 EXE 的一次性提升入口 |
-| Core | [BackendCore](../ContextMenuMgr.Core/Execution/BackendCore.cs)、[BackendRequestDispatcher](../ContextMenuMgr.Core/Execution/BackendRequestDispatcher.cs)、`ContextMenuMgr.Core.dll` | 复用菜单分发、catalog、SpecialMenu、Win11、状态、备份及单轮 OpenWith 协调；内部拥有 CsWinRT Embedded package interop |
-| TrayHost | [Program.cs](../ContextMenuMgr.TrayHost/Program.cs)、[TrayHostRunner](../ContextMenuMgr.TrayHost/TrayHostRunner.cs)；`ContextMenuManagerPlus.TrayHost.exe` | 用户桌面中的 Win32 托盘、通知与前端激活，不拥有注册表业务 |
-| ProbeHost | [main.cpp](../ContextMenuMgr.ProbeHost/src/main.cpp)；`ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe` | 原生 C++、短生命周期 COM 探测；隔离第三方代码，不提权 |
-| Contracts | [PipeEnvelope](../ContextMenuMgr.Contracts/PipeEnvelope.cs)、[ContextMenuEntry](../ContextMenuMgr.Contracts/ContextMenuEntry.cs) | DTO、IPC、路径、轻量控制客户端及共享日志基础设施；不承载注册表/WTS/UI 业务 |
-| Tests | [项目](../ContextMenuMgr.Tests/ContextMenuMgr.Tests.csproj) | xUnit、真实临时注册表/状态文件与隔离子进程测试；不等于部署验收 |
+| 菜单业务 | Frontend → Named Pipe → LocalSystem Service/Core | 提升的 Frontend → InProcess transport → Core |
+| 普通菜单、SpecialMenu、Win11、删除恢复、图标修复 | 支持，受各机制能力约束 | 共享实现，受管理员 token 实际权限约束 |
+| Registry Write Protection | 独立 ACL 管理 | 同一 ACL 实现；退出后保护仍存在 |
+| 持续监控、运行时隔离、审核、OpenWith 自动保护 | Service 调度 | 不启动、不提供审批入口 |
+| TrayHost、通知与随 Windows 启动 | Service/WTS 与用户会话进程 | 不提供 |
+| 分发形式 | Inno Setup、多文件 | 官方 .NET RID-specific 单文件 |
 
-当前只有两种公开分发：Installer 是多文件 Frontend + LocalSystem Service + TrayHost；Portable 是要求管理员权限的单文件 In-process Frontend/Core，不包含 Service、TrayHost 或持续监控。`ContextMenuManagerPlus.exe` 是 assembly/默认输出名，不作为 Portable 的运行时身份；用户可任意重命名。
+## 模块与依赖
 
-Registry Write Protection 是按需的物理 ACL 管理能力，不依赖 Service monitor：Installer 和 Portable 都通过自己的 BackendCore 设置读取/收敛同一批 HKLM 与当前已认证用户 HKU Classes ACL。两种包的数据目录和提交记录仍相互独立；设置页和写入 preflight 以物理 ACL 为准。Portable 关闭后 ACL 保留，持续监控、运行时隔离/审批、TrayHost 和后台通知仍只属于 Service 宿主。
+| 模块 | 入口 | 职责 |
+| --- | --- | --- |
+| Frontend | [App](../ContextMenuMgr.Frontend/App.xaml.cs)、[DI](../ContextMenuMgr.Frontend/App.Services.xaml.cs) | WPF/WPF-UI、MVVM、导航、缓存/请求；Portable 本地宿主 |
+| Backend | [Program](../ContextMenuMgr.Backend/Program.cs)、[BackendRuntime](../ContextMenuMgr.Backend/Hosting/BackendRuntime.cs) | SCM、Pipe server、持续监控、WTS 启动；同 EXE 的一次性 bootstrap |
+| Core | [BackendCore](../ContextMenuMgr.Core/Execution/BackendCore.cs)、[Dispatcher](../ContextMenuMgr.Core/Execution/BackendRequestDispatcher.cs) | catalog、SpecialMenu、Win11、状态/备份、单轮 OpenWith 协调；内部 WinRT 投影 |
+| Contracts | [PipeRequest](../ContextMenuMgr.Contracts/PipeRequest.cs)、[PipeResponse](../ContextMenuMgr.Contracts/PipeResponse.cs) | DTO、协议、路径/指纹、轻量控制客户端、共享文件/日志基础设施 |
+| TrayHost | [TrayHostRunner](../ContextMenuMgr.TrayHost/TrayHostRunner.cs) | 用户 Session 中的 Win32 托盘、气泡与前端激活 |
+| ProbeHost | [main.cpp](../ContextMenuMgr.ProbeHost/src/main.cpp) | 按架构隔离第三方 Shell Extension COM |
 
-## 组合与数据流
+Core → Contracts；Backend → Core/Contracts；Frontend → Core/Contracts；TrayHost → Contracts。Service 构建的 Frontend 另有 Backend/TrayHost build-only 引用以组装部署，不能当进程内业务调用。Core 的命名空间仍为 `ContextMenuMgr.Backend.Services`，源码目录已归 Core。
+
+Contracts 不承载注册表业务、WTS 或 WPF。CsWinRT 类型及 runtime helpers 只在 Core 内使用，不穿过 DTO/ViewModel 边界。Frontend 也通过 Core 读取当前用户的应用展示信息，不改变 Installer 菜单 mutation 的 Pipe 路径。
+
+## 组合与交互
 
 ```mermaid
 flowchart LR
-  UI[Frontend / Workspace / ViewModel] --> Client[BackendClient]
-  Client --> Transport[NamedPipeBackendTransport]
-  Transport -->|请求| Pipe[NamedPipeBackendServer]
-  Pipe --> Dispatcher[Core / BackendRequestDispatcher]
-  Dispatcher --> Catalog[ContextMenuRegistryCatalog]
-  Dispatcher --> Special[SpecialMenuService]
-  Catalog --> Registry[物理 HKLM / HKU]
-  Catalog <--> Store[ContextMenuStateStore]
-  Monitor[ContextMenuRegistryMonitor] --> Catalog
-  Monitor --> OpenWith[OpenWithMonitoringService]
-  OpenWith <--> Store
-  OpenWith --> Special
-  Pipe -->|通知| Tray[用户 Session TrayHost]
-  Tray -->|控制 Pipe| UI
-  UI -->|Deep Analysis| Probe[原生 ProbeHost]
+  UI[Frontend / Workspace] --> Client[BackendClient]
+  Client --> Pipe[NamedPipeBackendTransport / Service]
+  Client --> Local[InProcessBackendTransport / Portable]
+  Pipe --> Core[BackendCore / Dispatcher]
+  Local --> Core
+  Core --> Catalog[Catalog / SpecialMenu / Win11]
+  Catalog --> Registry[物理注册表及用户目录]
+  Catalog <--> State[状态及恢复记录]
+  Monitor[Service Monitor] --> Catalog
+  Pipe --> Tray[用户 Session TrayHost]
+  UI --> Probe[原用户 token / ProbeHost]
 ```
 
-Core 只引用 Contracts 和所需 Windows 依赖。Backend 和 Frontend 均引用 Core 与 Contracts，TrayHost 引用 Contracts。Installer 前端在当前桌面用户进程中通过 Core 读取应用展示信息，菜单管理仍经 Pipe 由服务执行。Frontend 保留 Backend 和 TrayHost 的 build-only 引用以组装多文件布局。ProbeHost 仍独立运行。
+两条 transport 互斥。`BackendClient` 统一负责操作 ID、结构化错误、缓存版本与通知去重；transport 负责连接/投递。Dispatcher 接收宿主提供的惰性可信 `BackendRequestContext`，业务仍须校验物理目标与覆盖率，不能信任 DTO 路径。
 
-`BackendRuntime.CreateDefault` 先迁移旧数据、修复数据 ACL，再创建 logger、host identity、state/protection stores 和备份。`BackendCore` 在这些实例上建立 catalog、SpecialMenu、OpenWith、Win11、文件类型和 dispatcher。Pipe 与 monitor 使用同一套实例及其事务门。宿主提供备用 SID、登录用户枚举和 ShellNew merged Classes 打开方法，并负责启动、停止、通知及激活。详见[运行时生命周期](runtime-lifecycle.md)。
+Service 在数据迁移/ACL 修复后创建一套 logger、host identity、state/protection stores、backup 和 Core；monitor 与 Pipe 共用实例。宿主注入用户解析及 merged Classes 打开方法，先启动 Pipe 再启动 monitor。Portable 的 [InProcessBackendRuntime](../ContextMenuMgr.Frontend/Services/InProcessBackendRuntime.cs) 在启动校验完成后创建本地实例，关闭 background workflows，保留普通交易和请求驱动恢复。
 
-Frontend 取得单实例所有权后建立日志会话和 DI，启动控制 Pipe，创建主窗口并初始化 workspace。workspace 将连接可达性、主快照与 WPS 审核刷新分开：Ping 成功但快照失败属于数据加载错误，不自动升级为服务重装。分类页从 workspace 本地投影；scene-only 项不属于全局集合。详见[前端](frontend-wpf-ui.md)。
+catalog、store、OpenWith、保护转换和 ShellNew 各有自己的门。文件原子替换防止截断，不能解决跨进程基于旧状态的并发提交；设置 mutex/日志 lease 也不替代状态库单 writer。[生命周期](runtime-lifecycle.md)负责共存与关停，[状态](state-and-monitoring.md)负责提交语义。
 
-G2 验证布局通过 `BackendHostingMode=InProcess` 编译期开关进入另一条宿主组合：要求提升的 Frontend 在最早启动阶段解析原桌面用户 token，再建立唯一 `InProcessBackendRuntime`，经现有 `BackendClient`、`InProcessBackendTransport` 和同一 `BackendCore.Dispatcher` 处理普通请求。它仍用 `RuntimePackageKind.Portable` 和应用目录 `Data`，但不重解释历史 ZIP 的 Service 托管模式。Installer 与既有 Portable ZIP 缺省保持 Service/Pipe；新本地宿主不构造 Service Runtime、monitor、SCM 或 TrayHost。命令能力及关闭边界记录在[Portable 重构基线](portable-refactoring-baseline.md#G2-实现与验证)。
-
-## 职责与持久化边界
-
-| 责任 | 权威说明 | 关键所有者 |
-| --- | --- | --- |
-| 身份、权限、IPC 兼容 | [进程与权限](process-and-privilege-flows.md) | server、resolver、Contracts |
-| baseline、审核、外部变化、schema/恢复 | [状态与监控](state-and-monitoring.md) | catalog、monitor、state store |
-| 传统物理注册与恢复、写保护 | [注册表模型](registry-model.md) | catalog、mutation/ACL helpers、backup service |
-| Packaged COM / SystemCommandStore | [Win11](windows11-context-menu.md) | Win11 catalog、blocks、impact index |
-| 特殊入口 | [SpecialMenu](special-menus.md)、[ShellNew](shellnew.md)、[OpenWith](openwith.md) | SpecialMenuService 及专用 helper |
-| 路径、数据 ACL、迁移、日志 | [运行时数据与日志](runtime-data-and-logging.md) | RuntimePaths、RollingLogFile、ACL repair |
-| 发布与安装 | [构建发布](build-and-release.md)、[安装升级](installer-deployment.md)、[包管理器](package-managers.md) | PowerShell、Inno、Actions |
-
-UI 显示状态、注册表物理状态、持久 desired/observed、认证 SID 和桌面 Session 是不同事实。任何“成功”说明都要指出验证到哪一层；Windows/外部平台未验收时不得由源码实现反推成功。
-
-## 变更时维护
-
-增加模块或调整入口更新本文；机制变化只更新上表对应主文档。未知故障从[排错](troubleshooting.md)收集证据，测试/兼容退休与完成清理遵循 [AGENTS](../AGENTS.md) 和[维护流程](maintainer-workflow.md)。
+Frontend workspace 持有常规列表与操作；Scene/FileTypes、Win11、SpecialMenu 有独立范围数据源。连接就绪、快照加载、呈现缓存及物理结果是不同事实，见[前端](frontend-wpf-ui.md)。身份沿[进程契约](process-and-privilege-flows.md)传递，路径和迁移归[运行时数据](runtime-data-and-logging.md)。

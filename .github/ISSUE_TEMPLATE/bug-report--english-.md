@@ -27,7 +27,7 @@ If applicable, add screenshots to help explain your problem.
  - OS: [e.g. Windows 11 8.1]
  - Version of this software [e.g. 1.6.8]
 
-**Log Files (please provide all log files at `C:\ProgramData\ContextMenuMgr\Logs`):**
+**Log files (Installer: `%ProgramData%\ContextMenuMgr\Logs`; Portable: `Data\Logs` beside the EXE):**
 Add every log files you found here.
 
 **Additional context**

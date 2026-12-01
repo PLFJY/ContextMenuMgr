@@ -27,7 +27,7 @@ assignees: PLFJY
 - 操作系统：[例如 Windows 11 8.1]
 - 本软件版本 [例如 1.6.8]
 
-**日志文件（请提供位于 `C:\ProgramData\ContextMenuMgr\Logs` 目录下的所有日志文件）：**
+**日志文件（Installer：`%ProgramData%\ContextMenuMgr\Logs`；Portable：EXE 旁的 `Data\Logs`，请提供活动及归档日志）：**
 请将您找到的所有日志文件添加到这里。
 
 **补充背景信息**
