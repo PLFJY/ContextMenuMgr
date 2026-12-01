@@ -155,7 +155,14 @@ jobs:
 
       - name: Create release notes
         shell: pwsh
-        run: .\Scripts\New-ReleaseNotes.ps1 -PreviousTag "${{ steps.version.outputs.previous_tag }}" -OutputPath build/release-body.md
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous_tag }}
+        run: |
+          .\Scripts\New-ReleaseNotes.ps1 -PreviousTag $env:PREVIOUS_TAG `
+            -ReleaseTag $env:RELEASE_TAG -ReleaseVersion $env:RELEASE_VERSION `
+            -Repository $env:GITHUB_REPOSITORY -OutputPath build/release-body.md
 
       - name: Upload release body
         uses: actions/upload-artifact@v7

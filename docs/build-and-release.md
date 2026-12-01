@@ -203,7 +203,7 @@ G6 仍须完成真实发布 ZIP 的 Scoop 升级、SC 提权提取目录 ACL 安
 5. softprops/action-gh-release 创建 **draft**，target_commitish=source_sha，overwrite_files=false、fail_on_unmatched_files=true。以 Release ID 回读 draft/tag/target、资产数量/精确名称、API digest 和正文 hash 表。
 6. 维护者检查并手动 publish；此时才有包管理器 release.published 下游。draft 阶段 Git tag 未必已创建；当前 YAML 没有发布后 tag 回读 job，最终 tag commit 仍需维护者核验。
 
-[New-ReleaseNotes](../Scripts/New-ReleaseNotes.ps1) 与 [New-ChecksumTable](../Scripts/New-ChecksumTable.ps1) 是正文生成入口。不要由 target_commitish 单独推断已有 tag 指向：GitHub 对已有 tag 忽略它。重复 draft/published/immutable Release 都不重写；无 Release 的同提交现存 tag 可继续。早期 guard、最终 guard、job concurrency 是当前防护，API/上传部分失败仍可能留远端对象，须查状态后决定恢复，不声称失败无副作用。
+[New-ReleaseNotes](../Scripts/New-ReleaseNotes.ps1) 使用当前仓库、tag 和版本生成 x64、ARM64、x86 的安装版/便携版及 FD/SC 下载表，并保留 Changes；链接指向 GitHub Release 资产，tag 和文件名按 URL 路径段编码。GitCode 同步原样复制正文，因此这些链接仍指向 GitHub。[New-ChecksumTable](../Scripts/New-ChecksumTable.ps1) 追加 SHA256 表。不要由 target_commitish 单独推断已有 tag 指向：GitHub 对已有 tag 忽略它。重复 draft/published/immutable Release 都不重写；无 Release 的同提交现存 tag 可继续。早期 guard、最终 guard、job concurrency 是当前防护，API/上传部分失败仍可能留远端对象，须查状态后决定恢复，不声称失败无副作用。
 
 默认 github.token 需要 contents:write；可选 secret RELEASE_TOKEN 处理含 workflow 差异旧 commit 等权限需求，不能不足时静默改 main。源码只能证明 token 使用点，**不能证明 secret/权限已配置**。app_id 默认产品 GUID，修改其输入会影响安装身份，不是文档核查应执行的操作。
 
