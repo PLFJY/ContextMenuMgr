@@ -1,8 +1,8 @@
 <Project>
   <!--
-    CsWinRT 2.3.1 emits metadata-interop nullable diagnostics for the selected
-    17763 WinMD inputs. This task is limited to Core's generated files and the
-    exact warning IDs captured from the clean feasibility build; handwritten
+    CsWinRT 2.3.1 emits metadata-interop diagnostics for the selected WinMD inputs.
+    This task is limited to Core's generated files and the
+    exact warning IDs observed during compilation; handwritten
     source and other projects keep their normal diagnostics.
   -->
   <UsingTask TaskName="PrepareCsWinRTGeneratedSources"
@@ -15,21 +15,23 @@
       <Using Namespace="System.IO" />
       <Using Namespace="System.Text" />
       <Code Type="Fragment" Language="cs"><![CDATA[
-        const string oldHeader = "#nullable disable\n#pragma warning disable CS0618, CS9191\n";
-        const string newHeader = "#nullable disable\n#pragma warning disable CS0618, CS8600, CS8601, CS8602, CS8603, CS8604, CS8605, CS8610, CS8615, CS8618, CS8619, CS8622, CS8625, CS8629, CS8714, CS8765, CS8767, CS8769, CS9191\n";
+        const string headerPrefix = "#nullable disable\n#pragma warning disable ";
+        const string newHeader = "#nullable disable\n#pragma warning disable CS0618, CS8305, CS8600, CS8601, CS8602, CS8603, CS8604, CS8605, CS8610, CS8615, CS8618, CS8619, CS8622, CS8625, CS8629, CS8714, CS8765, CS8767, CS8769, CS9191\n";
         foreach (var file in Files)
         {
             var path = file.GetMetadata("FullPath");
             var source = File.ReadAllText(path);
-            if (source.StartsWith(oldHeader, StringComparison.Ordinal))
+            if (source.StartsWith(newHeader, StringComparison.Ordinal))
             {
-                source = source.Substring(oldHeader.Length);
+                continue;
             }
 
-            if (!source.StartsWith(newHeader, StringComparison.Ordinal))
+            if (source.StartsWith(headerPrefix, StringComparison.Ordinal))
             {
-                File.WriteAllText(path, newHeader + source, new UTF8Encoding(false));
+                var headerEnd = source.IndexOf('\n', headerPrefix.Length);
+                if (headerEnd >= 0) source = source.Substring(headerEnd + 1);
             }
+            File.WriteAllText(path, newHeader + source, new UTF8Encoding(false));
         }
       ]]></Code>
     </Task>
@@ -63,6 +65,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ContextMenuMgr.Frontend' or '$(MSBuildProjectName)' == 'ContextMenuMgr.Backend' or '$(MSBuildProjectName)' == 'ContextMenuMgr.TrayHost' or '$(MSBuildProjectName)' == 'ContextMenuMgr.Core'">
     <SatelliteResourceLanguages>en;en-US;zh;zh-CN;zh-TW;zh-Hans;zh-Hant</SatelliteResourceLanguages>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
     <IncludeSymbolsInSingleFile>false</IncludeSymbolsInSingleFile>
   </PropertyGroup>
 

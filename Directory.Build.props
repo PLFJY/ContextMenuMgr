@@ -16,7 +16,7 @@
     <AppVersion>1.9.0</AppVersion>
     <CetCompat>false</CetCompat>
     <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
-    <WindowsSdkPackageVersion>10.0.17763.57</WindowsSdkPackageVersion>
+    <WindowsSdkPackageVersion>10.0.28000.87</WindowsSdkPackageVersion>
     <CsWinRTAotOptimizerEnabled>false</CsWinRTAotOptimizerEnabled>
     <FileVersion>$(AppVersion).0</FileVersion>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>

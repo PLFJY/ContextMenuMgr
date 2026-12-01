@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <AssemblyName>Microsoft.Windows.SDK.NET</AssemblyName>
     <RootNamespace>PortableArtifactVerifier.ProhibitedSdkFixture</RootNamespace>
   </PropertyGroup>

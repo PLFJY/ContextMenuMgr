@@ -1158,11 +1158,12 @@ function Invoke-PortableSingleFileBuildTarget {
     $probeHostInputRoot = Join-Path $taskArtifactsRoot "probehost-native\$Configuration\$runtimeIdentifier\$($distribution.SelfContained.ToString().ToLowerInvariant())"
     $verifier = Join-Path $RepoRoot "Scripts\Verify-PortableSingleFileArtifact.ps1"
     try {
-        $verification = & powershell -NoProfile -ExecutionPolicy Bypass -File $verifier `
-            -PublishDirectory $publishDir -ExecutablePath $executablePath -RuntimeIdentifier $runtimeIdentifier `
-            -Version $Version -DistributionMode $DistributionMode -UnbundledInputDirectory $unbundledInputDirectory `
-            -ProbeHostInputRoot $probeHostInputRoot -FinalAssetPath $assetPath -InventoryPath $inventoryPath
-        if ($LASTEXITCODE -ne 0) { throw "Portable bundle validation failed ($runtimeIdentifier, $DistributionMode)." }
+        Invoke-External -FilePath "powershell" -Arguments @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $verifier,
+            '-PublishDirectory', $publishDir, '-ExecutablePath', $executablePath, '-RuntimeIdentifier', $runtimeIdentifier,
+            '-Version', $Version, '-DistributionMode', $DistributionMode, '-UnbundledInputDirectory', $unbundledInputDirectory,
+            '-ProbeHostInputRoot', $probeHostInputRoot, '-FinalAssetPath', $assetPath, '-InventoryPath', $inventoryPath
+        ) -ErrorMessage "Portable bundle validation failed ($runtimeIdentifier, $DistributionMode)."
     }
     catch {
         Remove-Item -LiteralPath $assetPath -Force -ErrorAction SilentlyContinue

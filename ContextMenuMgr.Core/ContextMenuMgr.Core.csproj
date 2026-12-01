@@ -3,8 +3,7 @@
   <Import Project="CsWinRTProjection.props" />
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
-    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <CsWinRTEmbedded>true</CsWinRTEmbedded>
     <CsWinRTWindowsMetadata>$(PkgMicrosoft_Windows_SDK_NET_Ref)\winmd\Windows.Foundation.FoundationContract.winmd</CsWinRTWindowsMetadata>
     <CsWinRTExcludes>Windows;Microsoft;Windows.Foundation.PropertyType</CsWinRTExcludes>
@@ -16,7 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ContextMenuMgr.Contracts\ContextMenuMgr.Contracts.csproj" />
-    <PackageReference Include="System.Drawing.Common" Version="10.0.12" />
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" PrivateAssets="all" IncludeAssets="build;buildtransitive;analyzers" />
     <PackageReference Include="Microsoft.Windows.SDK.NET.Ref" Version="$(WindowsSdkPackageVersion)" ExcludeAssets="all" GeneratePathProperty="true" PrivateAssets="all" />
     <CsWinRTInputs Include="$(PkgMicrosoft_Windows_SDK_NET_Ref)\winmd\Windows.Foundation.UniversalApiContract.winmd" />
