@@ -6,7 +6,7 @@
     <span>Context Menu Manager Plus</span>
   </h1>
   <p align="center">
-    <span align="center">Context Menu Manager Plus 是一个强大的实用程序，它可帮助您管理 Windows 上的右键菜单，并避免第三方向你的右键菜单里塞各种垃圾。</span>
+    <span align="center">Context Menu Manager Plus 是一个强大的实用程序，它可帮助您管理 Windows 上的右键菜单，并避免第三方向你的右键菜单里塞入各种垃圾。</span>
   </p>
 
   <a href="https://trendshift.io/repositories/78311?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-78311" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/78311/daily?language=C%23" alt="PLFJY%2FContextMenuMgr | Trendshift" width="250" height="55"/></a>
@@ -38,43 +38,37 @@
 
 `Context Menu Manager Plus` 是一个面向 Windows 的右键菜单管理工具。
 
-它不是一个单纯的“右键菜单开关器”，而是围绕以下目标设计：
+它了围绕以下目标设计：
 
-- 先拦截，再交给用户审核
+- **✨ 拦截新增菜单项，交给用户审核**
 - 管理传统右键菜单项
 - 管理 Windows 11 新右键菜单项
-- 检测第三方软件新增的右键菜单项
+- **✨ 检测第三方软件新增的右键菜单项**
 - 保护右键菜单相关注册表，减少第三方软件随意添加菜单项
 - 提供全局搜索、页面筛选、菜单项深入分析等辅助能力
-- 通过后台服务、前端界面、托盘宿主协作，尽量保持长期可用
-
-简单来说，它的目标是：
-
-> 帮你把 Windows 右键菜单从“软件想塞什么就塞什么”，变成“用户决定什么能留下”。
+- 通过后台服务、前端界面、托盘宿主协作，尽量保持长期可用，且用户界面尽量以用户态而非提升运行
 
 项目基于：
 
 - `.NET 10`
 - `WPF`
-- `WPF-UI`
-- `Named Pipe IPC`
 - `Windows Service`
 - 原生 Win32 托盘宿主
-- 独立 ProbeHost 辅助分析进程
+- 独立 ProbeHost 辅助分析程序
 
 ---
 
 ## 📦 安装
 
-如需快速开始，请选择以下任一安装方式：
+请选择以下任一安装方式：
 
 <details open>
 <summary><strong>从 GitHub 下载 .exe 文件</strong></summary>
 
 前往 [GitHub Releases](https://github.com/PLFJY/ContextMenuMgr/releases)，向下滚动并展开 **Assets**，再选择与你的系统架构和部署方式匹配的文件：
 
-- **Installer Setup**：传统多文件安装，使用 Windows Service 和 TrayHost，提供后台监控、保护及通知功能。对大多数设备通常选择 _x64-self-contained-Setup.exe_。
-- **Portable**：每个架构和运行时模式对应一个 EXE，可直接运行，也可任意重命名。启动时会请求管理员权限，持久数据保存在 EXE 旁的 `Data` 目录；它不安装或运行 Service，也不提供后台监控与保护。Scoop Stable/Beta 继续保留各自的 `Data`。
+- **Installer Setup**：传统多文件安装，使用 Windows Service 和 TrayHost，提供后台监控、保护及通知功能。对大多数设备通常选择 _x64-self-contained-Setup.exe_
+- **Portable**：每个架构和运行时模式对应一个 EXE，可直接运行，也可任意重命名。启动时会请求管理员权限，持久数据保存在 EXE 旁的 `Data` 目录；它不安装或运行 Service，也不提供后台监控与保护。对大多数设备通常选择 _x64-self-contained-portable.exe_。
 
 </details>
 
@@ -151,7 +145,7 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 - **后端服务 + 前端 + 托盘宿主协作**：前端负责交互，后端服务负责扫描和注册表操作，TrayHost 负责通知和托盘入口。
 - **全局搜索与页面筛选**：支持按标题、命令、注册表路径、文件路径、CLSID、Win11 包信息等字段查找并跳转。
 - **Shell Extension 深入分析**：通过独立 ProbeHost 隔离探测第三方 Shell Extension，失败通常不影响普通菜单管理。
-- **注册表保护增强**：可限制第三方随意写入右键菜单相关注册表项；安装驱动或会写菜单的软件前建议临时关闭。
+- **注册表保护增强**：可限制第三方随意写入右键菜单相关注册表项；**安装驱动或会写菜单的软件前建议临时关闭。因为安装/更新英伟达的驱动会受到影响**
 - **特殊菜单支持**：覆盖新建菜单、发送到、Win + X 等与普通 `shell` / `shellex` 不同的入口。
 
 ## 🧩 功能
@@ -172,12 +166,12 @@ scoop install PLFJY/ContextMenuMgrPlus-Beta
 - 本项目涉及注册表修改，请谨慎使用
 - 删除、禁用、ACL 保护等操作可能受系统权限、安全软件或 Windows 保护机制影响
 - 某些系统保护的注册表根键无法被普通方式修改 ACL，这是 Windows 本身限制
-- 某些安全软件可能会拦截删除、恢复、注册表写入或 Shell Extension 探测
+- **某些安全软件可能会拦截删除、恢复、注册表写入或 Shell Extension 探测**
 - 图标、显示名、命令文本、CLSID 元数据解析均为 best-effort，不保证覆盖所有第三方菜单项
 - Shell Extension 深入分析是 best-effort，失败通常是正常现象
 - 用户级右键菜单项、系统级右键菜单项、PackagedCom、ShellEx / CLSID 项的行为并不完全一致
-- 开启注册表保护后，部分软件安装器或驱动安装器可能无法写入右键菜单相关项
-- 遇到边界情况时，日志通常比界面提示更有价值
+- **开启注册表保护后，部分软件安装器或驱动安装器可能无法写入右键菜单相关项，实测会和英伟达/英特尔的驱动安装程序冲突，请更新驱动前临时关闭相关功能**
+- 日志通常比界面提示更有价值
 
 ## 💬 反馈建议
 
