@@ -17,6 +17,8 @@ ShellNew 发现/排序/ACL 由 [ShellNew](shellnew.md) 独占，Applications 注
 
 缓存仅加速呈现。`GetSpecialMenuItemState` 操作前核原来源，SendTo/WinX 先验证用户根可访问，再区分缺失，不能用 File.Exists 吞访问失败。列表与通知合并见[前端](frontend-wpf-ui.md)，用户身份见[进程契约](process-and-privilege-flows.md)。
 
+Portable 的全部 SpecialMenu 请求由共享 Dispatcher 传入已验证的原交互用户上下文，覆盖列表、定点回读、mutation 及操作前来源核验。DragDrop、CommandStore、GuidBlock 的机器物理目标不变，元数据使用原用户 merged Classes；IE 的 HKCU 绑定原 SID。所需上下文或 Classes 视图不可用时，相关读取/核验拒绝，不回退提升账户 HKCU/HKCR。Service 仍仅为 ShellNew、SendTo、WinX、OpenWith 解析上下文。
+
 ## SendTo
 
 目录由 BackendUserContext.GetSendToPath() 定位，不能从 Service 环境变量猜 profile。枚举真实文件/lnk；开关以 hidden 属性表达，删除恢复用 `.deleted`；编辑更新 shortcut target/arguments/working directory/icon，沿用 ShortcutFile 路径。

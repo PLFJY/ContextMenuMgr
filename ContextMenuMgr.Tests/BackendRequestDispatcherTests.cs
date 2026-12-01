@@ -1,5 +1,6 @@
 using ContextMenuMgr.Backend.Services;
 using ContextMenuMgr.Contracts;
+using Microsoft.Win32;
 using System.Security.Principal;
 using Xunit;
 
@@ -59,6 +60,86 @@ public sealed class BackendRequestDispatcherTests : IDisposable
         var unauthenticated = (await _dispatcher.DispatchAsync(query, new BackendRequestContext(() => null, _logger), default)).Response;
         Assert.False(unauthenticated.Success);
         Assert.NotEqual(true, unauthenticated.SnapshotIsComplete);
+    }
+
+    [Theory]
+    [InlineData(SpecialMenuKind.DragDrop)]
+    [InlineData(SpecialMenuKind.CommandStore)]
+    [InlineData(SpecialMenuKind.GuidBlock)]
+    [InlineData(SpecialMenuKind.InternetExplorer)]
+    public async Task MachineMetadataAndIeSnapshots_PreserveHostSpecificIdentityRequirements(SpecialMenuKind kind)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var caller = new BackendUserContext(identity.User!, "Fixture", _root, _root, _root, null);
+        var metadataReads = 0;
+        var service = new SpecialMenuService(_logger,
+            (BackendUserContext user, FileLogger log, out IFrontendClassesRoot? root, out string? failure) =>
+            {
+                Assert.Same(caller, user);
+                metadataReads++;
+                root = new ReadOnlyClassesRoot();
+                failure = null;
+                return true;
+            });
+        var dispatcher = new BackendRequestDispatcher(null!, service, null!, null!, null!, _logger);
+        var request = new PipeRequest { Command = PipeCommand.GetSpecialMenuSnapshot, SpecialKind = kind };
+        var context = new BackendRequestContext(() => caller, _logger);
+
+        var snapshot = await dispatcher.DispatchAsync(request, context, default);
+        Assert.True(snapshot.Response.Success, snapshot.Response.Message);
+        Assert.True(snapshot.Response.SnapshotIsComplete);
+        Assert.Equal(RuntimeHosting.IsInProcess && kind != SpecialMenuKind.InternetExplorer ? 1 : 0, metadataReads);
+
+        var unavailable = await dispatcher.DispatchAsync(request, new BackendRequestContext(() => null, _logger), default);
+        Assert.Equal(!RuntimeHosting.IsInProcess, unavailable.Response.Success);
+        Assert.Equal(!RuntimeHosting.IsInProcess, unavailable.Response.SnapshotIsComplete == true);
+        Assert.Equal(RuntimeHosting.IsInProcess && kind != SpecialMenuKind.InternetExplorer ? 1 : 0, metadataReads);
+    }
+
+#if CONTEXTMENUMGR_IN_PROCESS
+    [Theory]
+    [InlineData(SpecialMenuKind.DragDrop)]
+    [InlineData(SpecialMenuKind.CommandStore)]
+    [InlineData(SpecialMenuKind.GuidBlock)]
+    public async Task PortableMachineMenuPreflight_UsesVerifiedCallerAndStopsWhenClassesAreUnavailable(SpecialMenuKind kind)
+    {
+        var caller = new BackendUserContext("S-1-5-21-1-2-3-1001", "Fixture", _root, _root, _root, null);
+        const string failureReason = "The caller's Classes view is unavailable.";
+        var metadataReads = 0;
+        var service = new SpecialMenuService(_logger,
+            (BackendUserContext user, FileLogger log, out IFrontendClassesRoot? root, out string? failure) =>
+            {
+                Assert.Same(caller, user);
+                metadataReads++;
+                root = null;
+                failure = failureReason;
+                return false;
+            });
+        var dispatcher = new BackendRequestDispatcher(null!, service, null!, null!, null!, _logger);
+        var original = new SpecialMenuEntry { Kind = kind, Id = "unverified-fixture" };
+        foreach (var command in new[] { PipeCommand.GetSpecialMenuItemState, PipeCommand.SetSpecialMenuItemEnabled,
+            PipeCommand.UpdateSpecialMenuItem, PipeCommand.DeleteSpecialMenuItem })
+        {
+            var operationId = Guid.NewGuid();
+            var result = await dispatcher.DispatchAsync(new PipeRequest
+            {
+                Command = command, SpecialKind = kind, SpecialItem = original, Enable = false,
+                ClientOperationId = operationId
+            }, new BackendRequestContext(() => caller, _logger), default);
+
+            Assert.False(result.Response.Success);
+            Assert.Contains(failureReason, result.Response.Message);
+            Assert.Equal(operationId, result.Response.ClientOperationId);
+            Assert.Empty(result.Response.RemovedItemIds);
+        }
+        Assert.Equal(4, metadataReads);
+    }
+#endif
+
+    private sealed class ReadOnlyClassesRoot : IFrontendClassesRoot
+    {
+        public RegistryKey ClassesRoot { get; } = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Classes")!;
+        public void Dispose() => ClassesRoot.Dispose();
     }
 
     [Theory]

@@ -598,7 +598,13 @@ internal sealed class BackendRequestDispatcher
         return kind is SpecialMenuKind.ShellNew
             or SpecialMenuKind.SendTo
             or SpecialMenuKind.WinX
-            or SpecialMenuKind.OpenWith;
+            or SpecialMenuKind.OpenWith
+            // Portable also binds machine-menu metadata and IE's user hive to the
+            // verified desktop user, including preflight reads before mutations.
+            || RuntimeHosting.IsInProcess && kind is SpecialMenuKind.DragDrop
+                or SpecialMenuKind.CommandStore
+                or SpecialMenuKind.GuidBlock
+                or SpecialMenuKind.InternetExplorer;
     }
 
     private static SpecialMenuKind? TryGetSpecialMenuKindForUserContext(PipeRequest request)

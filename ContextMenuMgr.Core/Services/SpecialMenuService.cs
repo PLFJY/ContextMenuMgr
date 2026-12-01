@@ -83,8 +83,8 @@ public sealed class SpecialMenuService
             return await monitoring.GetSnapshotAsync(RequireUserContext(userContext), cancellationToken);
         if (kind == SpecialMenuKind.ShellNew)
             return GetShellNewItems(RequireUserContext(userContext), cancellationToken);
-        var requiresUserContext = kind is SpecialMenuKind.ShellNew or SpecialMenuKind.SendTo or SpecialMenuKind.WinX or SpecialMenuKind.OpenWith
-            || RuntimeHosting.IsInProcess && kind == SpecialMenuKind.InternetExplorer;
+        var requiresUserContext = RuntimeHosting.IsInProcess
+            || kind is SpecialMenuKind.ShellNew or SpecialMenuKind.SendTo or SpecialMenuKind.WinX or SpecialMenuKind.OpenWith;
         if (kind == SpecialMenuKind.WinX)
         {
             var context = RequireUserContext(userContext);
