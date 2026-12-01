@@ -7,49 +7,57 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:viewModels="clr-namespace:ContextMenuMgr.Frontend.ViewModels"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-    <Grid Margin="0,8,0,0">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock
-                FontSize="22"
-                FontWeight="SemiBold"
-                Text="{Binding Title}" />
-            <TextBlock
-                Margin="0,6,0,18"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="{Binding Description}"
-                TextWrapping="Wrap" />
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <ui:TextBox
-                    AutomationProperties.Name="{Binding SearchLabel}"
-                    PlaceholderText="{Binding SearchLabel}"
-                    Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
-                <ui:Button
-                    Grid.Column="1"
-                    Margin="12,0,0,0"
-                    Command="{Binding RefreshCommand}"
-                    Content="{Binding RefreshText}"
-                    Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" />
-            </Grid>
-            <TextBlock
-                Margin="0,12,0,8"
-                FontSize="12"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="{Binding ItemCountText}" />
-            <TextBlock
-                Margin="0,0,0,10"
-                Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                Text="{Binding LoadErrorText}"
-                TextWrapping="Wrap"
-                Visibility="{Binding HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}}" />
-        </StackPanel>
+        <Border Background="{DynamicResource LayerFillColorAltBrush}" Style="{StaticResource CardBorderStyle}">
+            <StackPanel>
+                <TextBlock
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Text="{Binding Title}" />
+                <TextBlock
+                    Margin="0,6,0,0"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    Text="{Binding Description}"
+                    TextWrapping="Wrap" />
+                <StackPanel Margin="0,12,0,0">
+                    <TextBlock
+                        Margin="0,0,0,6"
+                        FontSize="12"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding SearchLabel}" />
+                    <TextBox
+                        MinWidth="220"
+                        Padding="10,6"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding ItemCountText}" />
+                        <ui:Button
+                            Grid.Column="1"
+                            Command="{Binding RefreshCommand}"
+                            Content="{Binding RefreshText}"
+                            Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" />
+                    </Grid>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                        Text="{Binding LoadErrorText}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding HasLoadError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
         <Grid Grid.Row="1">
             <ListBox
                 behaviors:MenuListTransitions.IsEnabled="True"

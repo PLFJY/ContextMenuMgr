@@ -17,6 +17,7 @@ namespace ContextMenuMgr.Frontend.Views;
 public partial class CategoryPageView : Page, INavigationScrollOwner
 {
     private ScrollViewer? _scrollViewer;
+    private FrameworkElement? _pageHeaderContent;
     private double _savedOffset;
     /// <summary>
     /// Initializes a new instance of the <see cref="CategoryPageView"/> class.
@@ -36,6 +37,7 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
 
     private void ComposeContent()
     {
+        _pageHeaderContent = null;
         if (DataContext is not CategoryPageViewModel viewModel) { MenuList.ItemsSource = null; return; }
         MenuList.ItemsSource = new CompositeCollection
         {
@@ -50,6 +52,7 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
         _scrollViewer = MenuList.Template.FindName("PART_ScrollViewer", MenuList) as ScrollViewer;
         if (_scrollViewer is null) return;
         _scrollViewer.ScrollChanged += OnScrollChanged;
+        UpdatePlaceholderPosition();
         UpdateScrollButtons();
     }
 
@@ -79,7 +82,37 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
         UpdateScrollButtons();
     }
 
-    private void OnScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateScrollButtons();
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        UpdatePlaceholderPosition();
+        UpdateScrollButtons();
+    }
+
+    private void PageHeaderContent_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _pageHeaderContent = sender as FrameworkElement;
+        UpdatePlaceholderPosition();
+    }
+
+    private void UpdatePlaceholderPosition()
+    {
+        if (!IsLoaded || _pageHeaderContent is not { IsLoaded: true } headerContent)
+        {
+            ListPlaceholderCard.Margin = new Thickness(0);
+            return;
+        }
+
+        try
+        {
+            var headerBottom = headerContent.TranslatePoint(new Point(0, headerContent.ActualHeight), this).Y;
+            var topInset = Math.Clamp(headerBottom, 0, Math.Max(0, ActualHeight));
+            ListPlaceholderCard.Margin = new Thickness(0, topInset, 0, 0);
+        }
+        catch (InvalidOperationException)
+        {
+            ListPlaceholderCard.Margin = new Thickness(0);
+        }
+    }
 
     private void UpdateScrollButtons()
     {

@@ -71,7 +71,7 @@ File Types 批量管理仍是内部隐藏 UserControl，不新增导航 Page/Tab
 
 ## 滚动、输入与渲染
 
-共享外层为 `ModernFrame.ContentScrollHost` 的 [ModernScrollViewer](../ContextMenuMgr.Frontend/Controls/Modern/Scrolling/ModernScrollViewer.cs)。OtherRules/FileTypes 声明 `ModernScroll.Ownership=Self`、内部 ModernScrollViewer 自管；传统分类页同样声明 Self，由一个有界、Recycling/Pixel 虚拟化 ListBox 承担整页滚动；视图层 CompositeCollection 只组合页头和既有 ItemsView，页头/空状态随列表滚动，不复制业务集合。按应用页使用 Auto/* 两行 Grid：标题、说明、搜索框及导航筛选提示固定在顶部，不属于滚动容器；下方仅将组头及既有行 VM 平铺到一个有界的自管虚拟化列表，单个应用包含大量条目也不会实现所有子行。加载与空状态作为下方列表区域的独立覆盖层，不加入列表行。SpecialMenuPageView 声明 Self，普通项与已展开的 OpenWith 只读项共用有界虚拟化 ListBox，WinX 树单独使用原有有界滚动容器，避免 Frame/页面两层滚动互相提供无限高度；普通页头保留原顶部区域。其它页沿用 Frame，不另包无约束宿主。导航仅通过各宿主的明确协议设置位置。
+共享外层为 `ModernFrame.ContentScrollHost` 的 [ModernScrollViewer](../ContextMenuMgr.Frontend/Controls/Modern/Scrolling/ModernScrollViewer.cs)。OtherRules/FileTypes 声明 `ModernScroll.Ownership=Self`、内部 ModernScrollViewer 自管；传统分类页同样声明 Self，由一个有界、Recycling/Pixel 虚拟化 ListBox 承担整页滚动；视图层 CompositeCollection 只组合页头和既有 ItemsView，页头仍随列表滚动，不复制业务集合。加载、空状态和读取失败提示为 ListBox 上方的独立覆盖层；其纵向可用区域从页头当前可见的下沿延伸到视口底部，页头滚出视口后覆盖层在整个视口居中，不加入列表行或影响虚拟化。按应用页使用 Auto/* 两行 Grid：标题、说明、搜索框及导航筛选提示固定在顶部，不属于滚动容器；下方仅将组头及既有行 VM 平铺到一个有界的自管虚拟化列表，单个应用包含大量条目也不会实现所有子行。加载与空状态作为下方列表区域的独立覆盖层，不加入列表行。SpecialMenuPageView 声明 Self，普通项与已展开的 OpenWith 只读项共用有界虚拟化 ListBox，WinX 树单独使用原有有界滚动容器，避免 Frame/页面两层滚动互相提供无限高度；普通页头保留原顶部区域。其它页沿用 Frame，不另包无约束宿主。导航仅通过各宿主的明确协议设置位置。
 
 | 输入/条件 | 当前策略 |
 | --- | --- |

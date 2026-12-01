@@ -90,7 +90,7 @@ Windows11ClsidImpactIndex 不加载 COM。保留 package/Verb/context/server 和
 
 v1.7.10 及以前无 family 的状态按原 family 迁移，保留 desired/pending；早先被覆盖来源采纳当前物理状态，只读 snapshot 不提交迁移。旧 Id 本地备注继续兼容读取，在明确停止支持旧格式升级前保留。备注仍存 FrontendSettings.ContextMenuItemNotes，不写 registry。
 
-页面固定详细视图，不读/写经典 ContextMenuListViewMode；展示应用名、适用位置、发布者、标识、文件位置、备注和开关，缺字段隐藏。备注入口图标+本地化文字，不用 GUID 作应用名。技术诊断写日志，不在卡片堆风险报告。服务/VM 串行刷新与操作，mutation 等待45秒、query20秒；核对应用全部目标，失败内联普通语言+刷新入口，Uncertain 阻止重复写，fresh query 才解除。
+页面固定详细视图，不读/写经典 ContextMenuListViewMode；顶部使用与传统分类页一致的卡片式标题、说明、搜索标签/输入框和操作区排布，搜索框占满可用宽度，条目数与刷新操作置于其下；菜单列表和加载/空状态占据卡片下方的剩余视口。展示应用名、适用位置、发布者、标识、文件位置、备注和开关，缺字段隐藏。备注入口图标+本地化文字，不用 GUID 作应用名。技术诊断写日志，不在卡片堆风险报告。服务/VM 串行刷新与操作，mutation 等待45秒、query20秒；核对应用全部目标，失败内联普通语言+刷新入口，Uncertain 阻止重复写，fresh query 才解除。
 
 ## 诊断、验收与维护
 
