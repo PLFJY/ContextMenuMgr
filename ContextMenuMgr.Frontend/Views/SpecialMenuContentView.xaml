@@ -357,12 +357,18 @@
                                     FontSize="14"
                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                     Text="{Binding DocumentIconRepairLabel}" />
+                                <controls:AsyncToggleSwitch
+                                    Grid.Column="1"
+                                    Margin="0,0,6,0"
+                                    AutomationProperties.Name="{Binding DocumentIconRepairLabel}"
+                                    CanToggle="{Binding CanChangeDocumentIconRepair}"
+                                    IsBusy="{Binding IsDocumentIconRepairBusy}"
+                                    IsChecked="{Binding IsDocumentIconRepairEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <ui:Button
                                     x:Name="DocumentIconRepairInfoButton"
-                                    Grid.Column="1"
+                                    Grid.Column="2"
                                     Width="32"
                                     Height="32"
-                                    Margin="0,0,8,0"
                                     Padding="0"
                                     Appearance="Secondary"
                                     AutomationProperties.Name="{Binding DocumentIconRepairInfoLabel}"
@@ -407,21 +413,9 @@
                                                 Opacity="0.78"
                                                 Text="{Binding DocumentIconRepairChangedHint}"
                                                 TextWrapping="Wrap" />
-                                            <TextBlock
-                                                Margin="0,8,0,0"
-                                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                                Text="{Binding DocumentIconRepairRestoreHint}"
-                                                TextWrapping="Wrap"
-                                                Visibility="{Binding DocumentIconRepairRestoreHint, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
                                         </StackPanel>
                                     </Border>
                                 </Popup>
-                                <controls:AsyncToggleSwitch
-                                    Grid.Column="2"
-                                    AutomationProperties.Name="{Binding DocumentIconRepairLabel}"
-                                    CanToggle="{Binding CanChangeDocumentIconRepair}"
-                                    IsBusy="{Binding IsDocumentIconRepairBusy}"
-                                    IsChecked="{Binding IsDocumentIconRepairEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                             <TextBlock
                                 Margin="0,4,0,0"

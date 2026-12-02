@@ -128,11 +128,11 @@ public static class MenuListTransitions
                 // A recycled container must never carry the old row's animation.
                 if (_rows.Any(pair => ReferenceEquals(pair.Value.Element, container) && !ReferenceEquals(pair.Key, item))) Reset(container);
                 if (!_changed || !_warm || !Animate) continue;
-                if (_added.Count <= 32 && _added.Contains(item)) AnimateRow(container, 12, entrance: true);
+                if (_added.Count <= 32 && _added.Contains(item)) AnimateRow(container, 12, entrance: true, item is FileTypeBatchRegistration or FileTypeBatchActionGroup);
                 else if (_rows.TryGetValue(item, out var previous) && ReferenceEquals(previous.Element, container))
                 {
                     var offset = previous.Bounds.Y - bounds.Y;
-                    if (Math.Abs(offset) > 0.5 && Math.Abs(offset) < Math.Max(_list.ActualHeight, 1)) AnimateRow(container, offset, entrance: false);
+                    if (Math.Abs(offset) > 0.5 && Math.Abs(offset) < Math.Max(_list.ActualHeight, 1)) AnimateRow(container, offset, entrance: false, item is FileTypeBatchRegistration or FileTypeBatchActionGroup);
                 }
             }
             _rows.Clear(); foreach (var row in current) _rows.Add(row.Key, row.Value);
@@ -168,13 +168,15 @@ public static class MenuListTransitions
             SpecialMenuItemViewModel row => row.Id,
             Windows11ContextMenuItemViewModel row => row.IsSystemCommand ? row.Id : row.PackageFamilyName,
             ApplicationGroupViewModel row => "application-group:" + row.Identity,
+            FileTypeBatchActionGroup row => "file-type-batch-group:" + row.Identity,
+            FileTypeBatchRegistration row => "file-type-batch-registration:" + row.Item.Id,
             ApprovalQueueItemViewModel row => ContextMenuApprovalIdentity.CreateLogicalItemKey(row.PrimaryItem.Entry),
             OpenWithApprovalItemViewModel row => row.Id,
             ShellSubMenuItemViewModel row => row.Item.Id,
             _ => null
         };
 
-        private void AnimateRow(FrameworkElement element, double offset, bool entrance)
+        private void AnimateRow(FrameworkElement element, double offset, bool entrance, bool fluentBatch)
         {
             // Do not replace transforms owned by templates or other behaviors.
             if (element.RenderTransform is not MatrixTransform { Matrix.IsIdentity: true }
@@ -183,12 +185,22 @@ public static class MenuListTransitions
             var transform = new TranslateTransform();
             element.SetCurrentValue(UIElement.RenderTransformProperty, transform);
             _animated.Add(element);
-            var animation = new DoubleAnimation(offset, 0, TimeSpan.FromMilliseconds(180))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+            AnimationTimeline animation;
+            if (fluentBatch)
+            {
+                var frames = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(offset, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                frames.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(167)),
+                    entrance ? new KeySpline(0, 0, 0, 1) : new KeySpline(0.55, 0.55, 0, 1)));
+                animation = frames;
+            }
+            else
+                animation = new DoubleAnimation(offset, 0, TimeSpan.FromMilliseconds(180))
+                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
             animation.Completed += (_, _) => { if (_animated.Contains(element) && ReferenceEquals(element.RenderTransform, transform)) Reset(element); };
             transform.BeginAnimation(TranslateTransform.YProperty, animation);
             if (entrance) element.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop });
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(fluentBatch ? 83 : 180)) { FillBehavior = FillBehavior.Stop });
         }
         private void Reset(FrameworkElement element)
         {
@@ -217,7 +229,7 @@ public static class MenuListTransitions
                 if (clip.IsEmpty) return;
                 var ghost = new Ghost(_list, bitmap, row.Bounds) { Clip = new RectangleGeometry(clip), IsHitTestVisible = false };
                 layer.Add(ghost); _ghosts.Add((layer, ghost, key));
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(140));
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(key?.StartsWith("file-type-batch-", StringComparison.Ordinal) == true ? 83 : 140));
                 fade.Completed += (_, _) => { layer.Remove(ghost); _ghosts.Remove((layer, ghost, key)); };
                 ghost.BeginAnimation(UIElement.OpacityProperty, fade);
             }

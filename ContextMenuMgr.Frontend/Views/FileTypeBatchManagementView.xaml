@@ -15,19 +15,15 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <ui:Button
-                    Width="32"
-                    Height="32"
+                    Width="36"
+                    Height="36"
                     Appearance="Transparent"
                     AutomationProperties.Name="{Binding ExpansionActionText}"
                     Command="{Binding ToggleExpansionCommand}"
                     ToolTip="{Binding ExpansionActionText}">
                     <Grid>
-                        <ui:SymbolIcon
-                            Symbol="ChevronRight24"
-                            Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
-                        <ui:SymbolIcon
-                            Symbol="ChevronDown24"
-                            Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <ui:SymbolIcon Symbol="ChevronRight24" Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                        <ui:SymbolIcon Symbol="ChevronDown24" Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </Grid>
                 </ui:Button>
                 <CheckBox
@@ -39,10 +35,21 @@
                     ToolTip="{Binding Evidence}" />
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <WrapPanel>
-                        <ui:TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
-                        <ui:TextBlock Margin="8,0,0,0" Opacity="0.7" Text="{Binding Count, StringFormat='({0})'}" />
+                        <ui:TextBlock
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            Text="{Binding Name}"
+                            TextWrapping="Wrap" />
+                        <ui:TextBlock
+                            Margin="8,0,0,0"
+                            Opacity="0.7"
+                            Text="{Binding Count, StringFormat='({0})'}" />
                     </WrapPanel>
-                    <ui:TextBlock Margin="0,2,0,0" Opacity="0.7" Text="{Binding Evidence}" TextWrapping="Wrap" />
+                    <ui:TextBlock
+                        Margin="0,2,0,0"
+                        Opacity="0.7"
+                        Text="{Binding Evidence}"
+                        TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -72,7 +79,7 @@
                             TextWrapping="Wrap" />
                         <ui:TextBlock Opacity="0.7" Text="{Binding Item.StateLabel}">
                             <ui:TextBlock.Style>
-                                <Style BasedOn="{StaticResource {x:Type ui:TextBlock}}" TargetType="ui:TextBlock">
+                                <Style BasedOn="{StaticResource {x:Type TextBlock}}" TargetType="ui:TextBlock">
                                     <Style.Triggers>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
@@ -85,9 +92,16 @@
                                 </Style>
                             </ui:TextBlock.Style>
                         </ui:TextBlock>
-                        <ui:TextBlock FontSize="11" Opacity="0.7" Text="{Binding Evidence}" TextWrapping="Wrap" />
+                        <ui:TextBlock
+                            FontSize="11"
+                            Opacity="0.7"
+                            Text="{Binding Evidence}"
+                            TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2" Margin="12,0,0,0" Orientation="Horizontal">
+                    <StackPanel
+                        Grid.Column="2"
+                        Margin="12,0,0,0"
+                        Orientation="Horizontal">
                         <ui:ToggleSwitch
                             AutomationProperties.Name="{Binding Item.DisplayName}"
                             IsChecked="{Binding Item.IsEnabled, Mode=TwoWay}"

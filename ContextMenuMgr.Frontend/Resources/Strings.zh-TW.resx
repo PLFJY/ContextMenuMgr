@@ -1405,28 +1405,28 @@
     <value>預設拖放效果</value>
   </data>
   <data name="DocumentIconRepair" xml:space="preserve">
-    <value>修復 WPS 文件圖示覆寫</value>
+    <value>還原 Microsoft Office 檔案圖示</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>還原 Office 文件圖示，不修改預設開啟方式。</value>
+    <value>開啟：將被 WPS 取代的 Word、Excel、PowerPoint 檔案圖示改回 Microsoft Office 圖示。只改圖示，按兩下檔案時使用的程式不變。</value>
   </data>
   <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
-    <value>關閉後還原啟用前的圖示設定。</value>
+    <value>關閉：復原這次修復，還原備份中的圖示。如果其他程式又改過圖示，會保留它的修改。</value>
   </data>
   <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
     <value>文件圖示修復說明</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>如果圖示尚未更新，請使用視窗頂部的「清理圖示快取」。</value>
+    <value>若切換開關後圖示沒有變化，請按右上角亮起的按鈕重新整理圖示快取</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
-    <value>圖示設定已變更或修復尚未完成，已保留後續變更。</value>
+    <value>開關已開啟，但圖示設定尚未全部修復。請重新整理後再試。</value>
   </data>
   <data name="DocumentIconRepairUncertain" xml:space="preserve">
-    <value>暫時無法確認圖示設定，請重新整理後再試。</value>
+    <value>暫時無法確認目前的圖示狀態。請按右上角的「重新整理」後再試。</value>
   </data>
   <data name="DocumentIconRepairServiceUpdateRequired" xml:space="preserve">
-    <value>請更新或修復背景服務後使用此開關。</value>
+    <value>背景服務版本不支援這項修復。請更新或修復背景服務。</value>
   </data>
   <data name="SystemLevelItems" xml:space="preserve">
     <value>系統層級項目</value>
@@ -1729,7 +1729,7 @@
     <value>無法開啟 Windows 預設應用程式設定。請前往「設定 → 應用程式 → 預設應用程式」，將對應文件的開啟方式設為 Microsoft Office。</value>
   </data>
   <data name="DocumentIconRepairNoBackupHint" xml:space="preserve">
-    <value>沒有啟用前的圖示備份。關閉此開關時會保留現有圖示，並記住關閉狀態。</value>
+    <value>目前沒有修復前的圖示備份。關閉開關後，圖示會維持目前的樣子。</value>
   </data>
   <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
     <value>可攜版發現舊背景審核留下的 {0} 筆待處理記錄。能夠核實的記錄將轉為一般選單記錄，保留目前選單的啟用狀態、設定及復原檔案。背景保護和審核仍可在安裝版中使用。選擇「確定」繼續，或取消以保留原有資料。</value>

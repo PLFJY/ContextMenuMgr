@@ -1405,28 +1405,28 @@ Continue anyway? (Not recommended)</value>
     <value>Default drop effect</value>
   </data>
   <data name="DocumentIconRepair" xml:space="preserve">
-    <value>Repair WPS document icon overrides</value>
+    <value>Restore Microsoft Office file icons</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>Restore Office document icons without changing default apps.</value>
+    <value>On: restore Microsoft Office icons for Word, Excel, and PowerPoint files whose icons were replaced by WPS. This only changes icons, not the app used to open each file.</value>
   </data>
   <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
-    <value>Turning this off restores the icon settings from before repair.</value>
+    <value>Off: undo this repair using the saved icons. Any icon changes made by another app since the repair will be kept.</value>
   </data>
   <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
     <value>About document icon repair</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>If icons have not refreshed, use Clear icon cache in the window title bar.</value>
+    <value>If the icons do not change after toggling the switch, click the highlighted button at the top right to refresh the icon cache.</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
-    <value>The icon settings changed or repair was interrupted. Newer settings have been preserved.</value>
+    <value>The switch is on, but some icon settings have not been repaired. Refresh and try again.</value>
   </data>
   <data name="DocumentIconRepairUncertain" xml:space="preserve">
-    <value>Unable to confirm the icon settings. Refresh before trying again.</value>
+    <value>The current icon status could not be checked. Use Refresh at the top right and try again.</value>
   </data>
   <data name="DocumentIconRepairServiceUpdateRequired" xml:space="preserve">
-    <value>Update or repair the background service to use this switch.</value>
+    <value>The backend service version does not support this repair. Update or repair the service.</value>
   </data>
   <data name="SystemLevelItems" xml:space="preserve">
     <value>System-level items</value>
@@ -1729,7 +1729,7 @@ Continue anyway? (Not recommended)</value>
     <value>Windows Default apps could not be opened. Open Settings &gt; Apps &gt; Default apps and choose Microsoft Office for the corresponding documents.</value>
   </data>
   <data name="DocumentIconRepairNoBackupHint" xml:space="preserve">
-    <value>No original icon backup is available. Turning this switch off preserves the current icons and remembers your choice.</value>
+    <value>There is no backup of the icons from before repair. Turning this off will leave the icons as they are.</value>
   </data>
   <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
     <value>Portable can review {0} pending records left by the old background approval system. Verified records will become ordinary menu records. Current menu visibility, settings and recovery files are preserved. Background protection and approvals remain available in Installer. Choose OK to continue or Cancel to keep the old Data unchanged.</value>

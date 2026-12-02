@@ -1405,28 +1405,28 @@
     <value>默认拖放效果</value>
   </data>
   <data name="DocumentIconRepair" xml:space="preserve">
-    <value>修复 WPS 文档图标覆盖</value>
+    <value>恢复 Microsoft Office 文件图标</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>恢复 Office 文档图标，不修改默认打开方式。</value>
+    <value>开启：把被 WPS 替换的 Word、Excel、PowerPoint 文件图标改回 Microsoft Office 图标。只改图标，双击文件时使用的程序不变。</value>
   </data>
   <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
-    <value>关闭后还原开启前的图标设置。</value>
+    <value>关闭：撤销这次修复，恢复备份中的图标。如果其他程序又改过图标，会保留它的修改。</value>
   </data>
   <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
     <value>文档图标修复说明</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>如果图标尚未刷新，请使用窗口顶部的“清理图标缓存”。</value>
+    <value>若开关后图标没有变化，请点击右上角亮起的按钮刷新图标缓存</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
-    <value>图标设置已变化或修复未完成，已保留后续更改。</value>
+    <value>开关已打开，但图标设置还没有全部修复。请刷新后再试。</value>
   </data>
   <data name="DocumentIconRepairUncertain" xml:space="preserve">
-    <value>暂时无法确认图标设置，请刷新后再试。</value>
+    <value>暂时无法确认当前图标状态。请点击右上角“刷新”后再试。</value>
   </data>
   <data name="DocumentIconRepairServiceUpdateRequired" xml:space="preserve">
-    <value>请更新或修复后台服务后使用此开关。</value>
+    <value>后台服务版本不支持这项修复。请更新或修复后台服务。</value>
   </data>
   <data name="SystemLevelItems" xml:space="preserve">
     <value>系统级项目</value>
@@ -1729,7 +1729,7 @@
     <value>无法打开 Windows 默认应用设置。请前往“设置 → 应用 → 默认应用”，将相应文档的打开方式设为 Microsoft Office。</value>
   </data>
   <data name="DocumentIconRepairNoBackupHint" xml:space="preserve">
-    <value>没有开启前的图标备份。关闭此开关时会保留现有图标，并记住关闭状态。</value>
+    <value>当前没有修复前的图标备份。关闭开关后，图标会保持现在的样子。</value>
   </data>
   <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
     <value>便携版发现旧后台审核留下的 {0} 条待处理记录。能够核实的记录将转为普通菜单记录，保留当前菜单的启用状态、设置和恢复文件。后台保护和审核仍可在安装版中使用。选择“确定”继续，或取消以保留原有数据。</value>

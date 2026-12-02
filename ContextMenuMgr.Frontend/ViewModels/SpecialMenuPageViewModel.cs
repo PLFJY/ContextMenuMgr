@@ -60,11 +60,9 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
 
     public string DocumentIconRepairInfoLabel => _localization.Translate("DocumentIconRepairInfoLabel");
 
-    public string DocumentIconRepairRestoreDescription => _localization.Translate("DocumentIconRepairRestoreDescription");
-
-    public string DocumentIconRepairRestoreHint => _documentIconRepairSupported && !IsDocumentIconRepairBusy
+    public string DocumentIconRepairRestoreDescription => _localization.Translate(_documentIconRepairSupported && !IsDocumentIconRepairBusy
         && IsDocumentIconRepairEnabled && !_canRestoreDocumentIcons
-        ? _localization.Translate("DocumentIconRepairNoBackupHint") : string.Empty;
+        ? "DocumentIconRepairNoBackupHint" : "DocumentIconRepairRestoreDescription");
 
     public SpecialMenuPageViewModel(
         SpecialMenuKind kind,
@@ -248,7 +246,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
     partial void OnIsDocumentIconRepairBusyChanged(bool value)
     {
         OnPropertyChanged(nameof(CanChangeDocumentIconRepair));
-        OnPropertyChanged(nameof(DocumentIconRepairRestoreHint));
+        OnPropertyChanged(nameof(DocumentIconRepairRestoreDescription));
     }
 
     [ObservableProperty]
@@ -1548,7 +1546,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
         DocumentIconRepairDescription = _localization.Translate("DocumentIconRepairDescription");
         DocumentIconRepairChangedHint = _localization.Translate("DocumentIconRepairChangedHint");
         OnPropertyChanged(nameof(DocumentIconRepairStatusText));
-        OnPropertyChanged(nameof(DocumentIconRepairRestoreHint));
+        OnPropertyChanged(nameof(DocumentIconRepairRestoreDescription));
 
         foreach (var item in Items)
         {
@@ -1703,7 +1701,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
         OnPropertyChanged(nameof(IsDocumentIconRepairEnabled));
         OnPropertyChanged(nameof(CanChangeDocumentIconRepair));
         OnPropertyChanged(nameof(DocumentIconRepairStatusText));
-        OnPropertyChanged(nameof(DocumentIconRepairRestoreHint));
+        OnPropertyChanged(nameof(DocumentIconRepairRestoreDescription));
     }
 
     private async Task RefreshOfficeCoexistenceStatusAsync(CancellationToken cancellationToken)

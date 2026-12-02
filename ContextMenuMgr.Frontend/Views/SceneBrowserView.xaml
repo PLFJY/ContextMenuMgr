@@ -36,15 +36,15 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ui:TextBlock
-                            VerticalAlignment="Center"
                             Margin="0,0,8,0"
+                            VerticalAlignment="Center"
                             FontSize="12"
                             Opacity="0.72"
                             Text="{Binding SelectorLabel}" />
                         <TextBox
+                            Grid.Column="1"
                             Margin="0,0,8,0"
                             Padding="10,6"
-                            Grid.Column="1"
                             HorizontalAlignment="Stretch"
                             Text="{Binding ScopeValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <ui:Button
@@ -84,8 +84,8 @@
                         Opacity="0.72"
                         Text="{Binding SearchLabel}" />
                     <TextBox
-                        HorizontalAlignment="Stretch"
                         Padding="10,6"
+                        HorizontalAlignment="Stretch"
                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 
@@ -254,7 +254,7 @@
                                             Text="{Binding CompactApplicationName}">
                                             <ui:TextBlock.Style>
                                                 <Style BasedOn="{StaticResource {x:Type TextBlock}}" TargetType="ui:TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Setter Property="Visibility" Value="Hidden" />
                                                     <Style.Triggers>
                                                         <MultiDataTrigger>
                                                             <MultiDataTrigger.Conditions>
@@ -303,9 +303,9 @@
                                                 Margin="0,0,6,0"
                                                 Padding="0"
                                                 Appearance="Transparent"
+                                                AutomationProperties.Name="{Binding DismissAttentionText}"
                                                 Command="{Binding DismissDetectedChangeCommand}"
                                                 DockPanel.Dock="Right"
-                                                AutomationProperties.Name="{Binding DismissAttentionText}"
                                                 Icon="{ui:SymbolIcon Symbol=Dismiss24}"
                                                 ToolTip="{Binding DismissAttentionText}"
                                                 Visibility="{Binding CanDismissAttention, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -332,10 +332,8 @@
                                         HorizontalAlignment="Right">
                                         <StackPanel.Style>
                                             <Style TargetType="StackPanel">
-                                                <Setter Property="Orientation" Value="Vertical" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
-                                                        <Setter Property="Orientation" Value="Horizontal" />
                                                         <Setter Property="Margin" Value="0" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -357,19 +355,191 @@
                                                 Height="36"
                                                 Margin="0,0,8,0"
                                                 Appearance="Secondary"
-                                                Command="{Binding ManageSubMenuItemsCommand}"
                                                 AutomationProperties.Name="{Binding ManageSubMenuItemsToolTip}"
+                                                Command="{Binding ManageSubMenuItemsCommand}"
                                                 Icon="{ui:SymbolIcon Symbol=Apps24}"
                                                 ToolTip="{Binding ManageSubMenuItemsToolTip}"
                                                 Visibility="{Binding CanManageSubMenuItems, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                             <controls:AsyncToggleSwitch
+                                                Margin="0,5,0,0"
                                                 VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding DisplayName}"
                                                 CanToggle="{Binding CanToggle}"
                                                 IsBusy="{Binding IsToggleBusy}"
                                                 IsChecked="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                AutomationProperties.Name="{Binding DisplayName}"
-                                                Label=""
                                                 Visibility="{Binding ShowToggle, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <ui:Button
+                                                Width="36"
+                                                Height="36"
+                                                Padding="0"
+                                                VerticalAlignment="Center"
+                                                Appearance="Secondary"
+                                                AutomationProperties.Name="{Binding MoreActionsText}"
+                                                Click="MoreActionsButton_Click"
+                                                Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}"
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                ToolTip="{Binding MoreActionsText}"
+                                                Visibility="{Binding HasActionFlyout, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <ui:Button.Style>
+                                                    <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                                        <Setter Property="Margin" Value="0,8,0,0" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                                <Setter Property="Margin" Value="0" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                                <ui:Button.ContextMenu>
+                                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                                        <MenuItem
+                                                            Command="{Binding DeepAnalyzeMenuItemCommand}"
+                                                            Header="{Binding DeepAnalyzeMenuItemText}"
+                                                            Visibility="{Binding CanDeepAnalyzeMenuItem, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.DeleteOrUndoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="{Binding PlacementTarget.Tag.DeleteText, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            IsEnabled="{Binding CanPrimaryAction}">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="MenuItem">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
+                                                                                <Condition Binding="{Binding IsDeleted}" Value="False" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </MultiDataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.DeleteOrUndoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="{Binding PrimaryActionLabel}"
+                                                            IsEnabled="{Binding CanPrimaryAction}">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="MenuItem">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
+                                                                                <Condition Binding="{Binding IsDeleted}" Value="True" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </MultiDataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.OpenPermanentDeleteFlyoutCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="{Binding PlacementTarget.Tag.PermanentDeleteText, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            IsEnabled="{Binding CanPrimaryAction}">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="MenuItem">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
+                                                                                <Condition Binding="{Binding CanPermanentlyDelete}" Value="True" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </MultiDataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
+                                                        <Separator Visibility="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.OpenBatchManagementCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="{Binding PlacementTarget.Tag.BatchManagementText, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                                            <MenuItem.Style>
+                                                                <Style TargetType="{x:Type MenuItem}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding CanOpenFileTypeBatchManagement}" Value="True" />
+                                                                                <Condition Binding="{Binding PlacementTarget.Tag.HasBatchManagementAction, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </MultiDataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </MenuItem.Style>
+                                                        </MenuItem>
+                                                        <MenuItem Header="{Binding OtherAttributesTitle}" Visibility="{Binding HasOtherAttributesSection, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                            <MenuItem
+                                                                Header="{Binding OnlyWithShiftLabel}"
+                                                                IsCheckable="True"
+                                                                IsChecked="{Binding OnlyWithShift, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                IsEnabled="{Binding CanEditShellAttributes}" />
+                                                            <MenuItem
+                                                                Header="{Binding OnlyInExplorerLabel}"
+                                                                IsCheckable="True"
+                                                                IsChecked="{Binding OnlyInExplorer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                IsEnabled="{Binding CanEditShellAttributes}" />
+                                                            <MenuItem
+                                                                Header="{Binding NoWorkingDirectoryLabel}"
+                                                                IsCheckable="True"
+                                                                IsChecked="{Binding NoWorkingDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                IsEnabled="{Binding CanEditShellAttributes}" />
+                                                            <MenuItem
+                                                                Header="{Binding NeverDefaultLabel}"
+                                                                IsCheckable="True"
+                                                                IsChecked="{Binding NeverDefault, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                IsEnabled="{Binding CanEditShellAttributes}" />
+                                                            <MenuItem
+                                                                Header="{Binding ShowAsDisabledIfHiddenLabel}"
+                                                                IsCheckable="True"
+                                                                IsChecked="{Binding ShowAsDisabledIfHidden, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                IsEnabled="{Binding CanEditShellAttributes}" />
+                                                        </MenuItem>
+                                                        <MenuItem Header="{Binding DetailsTitle}" Visibility="{Binding HasDetailsActions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                            <MenuItem
+                                                                Command="{Binding ChangeTextCommand}"
+                                                                Header="{Binding DetailsChangeTextLabel}"
+                                                                Visibility="{Binding CanEditText, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding SearchOnlineCommand}"
+                                                                Header="{Binding DetailsSearchOnline}"
+                                                                Visibility="{Binding CanSearchOnline, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding ShowCommandTextCommand}"
+                                                                Header="{Binding DetailsCommandTextLabel}"
+                                                                Visibility="{Binding HasCommandText, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding OpenFilePropertiesCommand}"
+                                                                Header="{Binding DetailsFilePropertiesLabel}"
+                                                                Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding OpenFileLocationCommand}"
+                                                                Header="{Binding DetailsFileLocationLabel}"
+                                                                Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding OpenRegistryLocationCommand}"
+                                                                Header="{Binding DetailsRegistryLocationLabel}"
+                                                                Visibility="{Binding HasRegistryLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding ExportRegistryCommand}"
+                                                                Header="{Binding DetailsExportRegistryLabel}"
+                                                                Visibility="{Binding HasRegistryLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <MenuItem
+                                                                Command="{Binding OpenClsidLocationCommand}"
+                                                                Header="{Binding DetailsClsidLocationLabel}"
+                                                                Visibility="{Binding HasClsidLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                        </MenuItem>
+                                                    </ContextMenu>
+                                                </ui:Button.ContextMenu>
+                                            </ui:Button>
                                         </StackPanel>
                                         <StackPanel Visibility="{Binding DataContext.IsDetailedView, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
                                             <ui:Button
@@ -391,178 +561,6 @@
                                                 IsEnabled="{Binding CanPrimaryAction}"
                                                 Visibility="{Binding IsDeleted, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </StackPanel>
-                                        <ui:Button
-                                            Width="36"
-                                            Height="36"
-                                            Padding="0"
-                                            VerticalAlignment="Center"
-                                            Appearance="Secondary"
-                                            AutomationProperties.Name="{Binding MoreActionsText}"
-                                            Click="MoreActionsButton_Click"
-                                            Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}"
-                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            ToolTip="{Binding MoreActionsText}"
-                                            Visibility="{Binding HasActionFlyout, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <ui:Button.Style>
-                                                <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
-                                                    <Setter Property="Margin" Value="0,8,0,0" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
-                                                            <Setter Property="Margin" Value="0" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:Button.Style>
-                                            <ui:Button.ContextMenu>
-                                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
-                                                    <MenuItem
-                                                        Command="{Binding DeepAnalyzeMenuItemCommand}"
-                                                        Header="{Binding DeepAnalyzeMenuItemText}"
-                                                        Visibility="{Binding CanDeepAnalyzeMenuItem, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                    <MenuItem
-                                                        Command="{Binding PlacementTarget.Tag.DeleteOrUndoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        CommandParameter="{Binding}"
-                                                        Header="{Binding PlacementTarget.Tag.DeleteText, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        IsEnabled="{Binding CanPrimaryAction}">
-                                                        <MenuItem.Style>
-                                                            <Style TargetType="MenuItem">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <MultiDataTrigger>
-                                                                        <MultiDataTrigger.Conditions>
-                                                                            <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
-                                                                            <Condition Binding="{Binding IsDeleted}" Value="False" />
-                                                                        </MultiDataTrigger.Conditions>
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </MultiDataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </MenuItem.Style>
-                                                    </MenuItem>
-                                                    <MenuItem
-                                                        Command="{Binding PlacementTarget.Tag.DeleteOrUndoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        CommandParameter="{Binding}"
-                                                        Header="{Binding PrimaryActionLabel}"
-                                                        IsEnabled="{Binding CanPrimaryAction}">
-                                                        <MenuItem.Style>
-                                                            <Style TargetType="MenuItem">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <MultiDataTrigger>
-                                                                        <MultiDataTrigger.Conditions>
-                                                                            <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
-                                                                            <Condition Binding="{Binding IsDeleted}" Value="True" />
-                                                                        </MultiDataTrigger.Conditions>
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </MultiDataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </MenuItem.Style>
-                                                    </MenuItem>
-                                                    <MenuItem
-                                                        Command="{Binding PlacementTarget.Tag.OpenPermanentDeleteFlyoutCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        CommandParameter="{Binding}"
-                                                        Header="{Binding PlacementTarget.Tag.PermanentDeleteText, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        IsEnabled="{Binding CanPrimaryAction}">
-                                                        <MenuItem.Style>
-                                                            <Style TargetType="MenuItem">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <MultiDataTrigger>
-                                                                        <MultiDataTrigger.Conditions>
-                                                                            <Condition Binding="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
-                                                                            <Condition Binding="{Binding CanPermanentlyDelete}" Value="True" />
-                                                                        </MultiDataTrigger.Conditions>
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </MultiDataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </MenuItem.Style>
-                                                    </MenuItem>
-                                                    <Separator Visibility="{Binding PlacementTarget.Tag.IsCompactView, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                    <MenuItem
-                                                        Command="{Binding PlacementTarget.Tag.OpenBatchManagementCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                        CommandParameter="{Binding}"
-                                                        Header="{Binding PlacementTarget.Tag.BatchManagementText, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
-                                                        <MenuItem.Style>
-                                                            <Style TargetType="{x:Type MenuItem}">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Style.Triggers>
-                                                                    <MultiDataTrigger>
-                                                                        <MultiDataTrigger.Conditions>
-                                                                            <Condition Binding="{Binding CanOpenFileTypeBatchManagement}" Value="True" />
-                                                                            <Condition Binding="{Binding PlacementTarget.Tag.HasBatchManagementAction, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Value="True" />
-                                                                        </MultiDataTrigger.Conditions>
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </MultiDataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </MenuItem.Style>
-                                                    </MenuItem>
-                                                    <MenuItem Header="{Binding OtherAttributesTitle}" Visibility="{Binding HasOtherAttributesSection, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <MenuItem
-                                                            Header="{Binding OnlyWithShiftLabel}"
-                                                            IsCheckable="True"
-                                                            IsChecked="{Binding OnlyWithShift, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            IsEnabled="{Binding CanEditShellAttributes}" />
-                                                        <MenuItem
-                                                            Header="{Binding OnlyInExplorerLabel}"
-                                                            IsCheckable="True"
-                                                            IsChecked="{Binding OnlyInExplorer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            IsEnabled="{Binding CanEditShellAttributes}" />
-                                                        <MenuItem
-                                                            Header="{Binding NoWorkingDirectoryLabel}"
-                                                            IsCheckable="True"
-                                                            IsChecked="{Binding NoWorkingDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            IsEnabled="{Binding CanEditShellAttributes}" />
-                                                        <MenuItem
-                                                            Header="{Binding NeverDefaultLabel}"
-                                                            IsCheckable="True"
-                                                            IsChecked="{Binding NeverDefault, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            IsEnabled="{Binding CanEditShellAttributes}" />
-                                                        <MenuItem
-                                                            Header="{Binding ShowAsDisabledIfHiddenLabel}"
-                                                            IsCheckable="True"
-                                                            IsChecked="{Binding ShowAsDisabledIfHidden, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            IsEnabled="{Binding CanEditShellAttributes}" />
-                                                    </MenuItem>
-                                                    <MenuItem Header="{Binding DetailsTitle}" Visibility="{Binding HasDetailsActions, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                        <MenuItem
-                                                            Command="{Binding ChangeTextCommand}"
-                                                            Header="{Binding DetailsChangeTextLabel}"
-                                                            Visibility="{Binding CanEditText, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding SearchOnlineCommand}"
-                                                            Header="{Binding DetailsSearchOnline}"
-                                                            Visibility="{Binding CanSearchOnline, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding ShowCommandTextCommand}"
-                                                            Header="{Binding DetailsCommandTextLabel}"
-                                                            Visibility="{Binding HasCommandText, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding OpenFilePropertiesCommand}"
-                                                            Header="{Binding DetailsFilePropertiesLabel}"
-                                                            Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding OpenFileLocationCommand}"
-                                                            Header="{Binding DetailsFileLocationLabel}"
-                                                            Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding OpenRegistryLocationCommand}"
-                                                            Header="{Binding DetailsRegistryLocationLabel}"
-                                                            Visibility="{Binding HasRegistryLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding ExportRegistryCommand}"
-                                                            Header="{Binding DetailsExportRegistryLabel}"
-                                                            Visibility="{Binding HasRegistryLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                        <MenuItem
-                                                            Command="{Binding OpenClsidLocationCommand}"
-                                                            Header="{Binding DetailsClsidLocationLabel}"
-                                                            Visibility="{Binding HasClsidLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                    </MenuItem>
-                                                </ContextMenu>
-                                            </ui:Button.ContextMenu>
-                                        </ui:Button>
                                         <Grid Margin="0,8,0,0" Visibility="{Binding ShowPermanentDelete, Converter={StaticResource BooleanToVisibilityConverter}}">
                                             <Grid.Style>
                                                 <Style TargetType="Grid">
