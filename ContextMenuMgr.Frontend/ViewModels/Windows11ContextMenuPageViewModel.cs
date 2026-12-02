@@ -108,6 +108,35 @@ public partial class Windows11ContextMenuPageViewModel : ObservableObject, IDisp
 
     public string RefreshText => _localization.Translate("Refresh");
     public string ItemCountText => _localization.Format("Windows11ItemCount", ItemsView.Cast<object>().Count());
+    public string DisplayModeText => _localization.Translate("DisplayMode");
+    public string CompactViewText => _localization.Translate("CompactView");
+    public string DetailedViewText => _localization.Translate("DetailedView");
+    public string CompactViewTooltip => _localization.Translate("CompactViewTooltip");
+    public string DetailedViewTooltip => _localization.Translate("DetailedViewTooltip");
+
+    public bool IsCompactView
+    {
+        get => _settingsService.Current.Windows11ContextMenuListViewMode == ContextMenuListViewMode.Compact;
+        set
+        {
+            if (!value || IsCompactView) return;
+            _settingsService.UpdateWindows11ContextMenuListViewMode(ContextMenuListViewMode.Compact);
+            OnPropertyChanged(nameof(IsCompactView));
+            OnPropertyChanged(nameof(IsDetailedView));
+        }
+    }
+
+    public bool IsDetailedView
+    {
+        get => _settingsService.Current.Windows11ContextMenuListViewMode == ContextMenuListViewMode.Detailed;
+        set
+        {
+            if (!value || IsDetailedView) return;
+            _settingsService.UpdateWindows11ContextMenuListViewMode(ContextMenuListViewMode.Detailed);
+            OnPropertyChanged(nameof(IsCompactView));
+            OnPropertyChanged(nameof(IsDetailedView));
+        }
+    }
     public string LoadErrorText => _localization.Translate(_service.HasSnapshot && !_service.IsSnapshotComplete
         ? "MenuListIncompleteStatus" : "Windows11LoadFailed");
 
@@ -221,6 +250,11 @@ public partial class Windows11ContextMenuPageViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(LoadingItemsText));
         OnPropertyChanged(nameof(EmptyItemsText));
         OnPropertyChanged(nameof(RefreshText));
+        OnPropertyChanged(nameof(DisplayModeText));
+        OnPropertyChanged(nameof(CompactViewText));
+        OnPropertyChanged(nameof(DetailedViewText));
+        OnPropertyChanged(nameof(CompactViewTooltip));
+        OnPropertyChanged(nameof(DetailedViewTooltip));
         OnPropertyChanged(nameof(ItemCountText));
         OnPropertyChanged(nameof(LoadErrorText));
         ItemsView.Refresh();

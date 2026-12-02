@@ -33,4 +33,22 @@ public partial class OtherRulesPageView : Page
             // The owning tab ViewModel keeps failures local and user-readable.
         }
     }
+
+    private void GroupLayout_SizeChanged(object sender, System.Windows.SizeChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Grid grid || grid.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var width = System.Math.Clamp(grid.ActualWidth * 0.28, 150, 240);
+        if (grid.Name == nameof(EnhanceLayoutGrid))
+        {
+            EnhanceNavigationColumn.Width = new System.Windows.GridLength(width);
+        }
+        else if (grid.Name == nameof(DetailedEditLayoutGrid))
+        {
+            DetailedEditNavigationColumn.Width = new System.Windows.GridLength(width);
+        }
+    }
 }

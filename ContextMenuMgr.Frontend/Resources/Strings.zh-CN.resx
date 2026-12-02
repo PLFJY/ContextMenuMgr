@@ -833,6 +833,7 @@
   <data name="InlineCommandTextFormat" xml:space="preserve">
     <value>命令：{0}</value>
   </data>
+  <data name="InlineRegistryPathFormat" xml:space="preserve"><value>注册表路径：{0}</value></data>
   <data name="DeepAnalyzeMenuItemText" xml:space="preserve">
     <value>深入分析</value>
   </data>
@@ -1299,7 +1300,7 @@
     <value>菜单分析</value>
   </data>
   <data name="MenuAnalysisDescription" xml:space="preserve">
-    <value>分析文件、文件夹或快捷方式，并跳转到匹配的右键菜单场景。</value>
+    <value>选择文件、文件夹或快捷方式，查找可能影响其右键菜单的注册位置，然后前往对应页面管理这些菜单项。</value>
   </data>
   <data name="AnalyzeFile" xml:space="preserve">
     <value>分析文件</value>
@@ -1308,7 +1309,7 @@
     <value>分析文件夹</value>
   </data>
   <data name="JumpToScene" xml:space="preserve">
-    <value>跳转</value>
+    <value>查看菜单</value>
   </data>
   <data name="AnalysisResultAllFiles" xml:space="preserve">
     <value>所有文件 (*)</value>
@@ -1407,10 +1408,16 @@
     <value>修复 WPS 文档图标覆盖</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>恢复 Office 自己的图标，让文档图标随默认打开方式变化。关闭后恢复开启前的图标设置，不修改默认打开方式。</value>
+    <value>恢复 Office 文档图标，不修改默认打开方式。</value>
+  </data>
+  <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
+    <value>关闭后还原开启前的图标设置。</value>
+  </data>
+  <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
+    <value>文档图标修复说明</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>如果图标尚未刷新，可使用上方的“清理图标缓存”。</value>
+    <value>如果图标尚未刷新，请使用窗口顶部的“清理图标缓存”。</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
     <value>图标设置已变化或修复未完成，已保留后续更改。</value>
@@ -1554,6 +1561,8 @@
   <data name="ApplicationGroupFilterActive" xml:space="preserve"><value>正在显示所选应用的菜单。</value></data>
   <data name="ClearApplicationGroupFilter" xml:space="preserve"><value>清除筛选</value></data>
   <data name="ApplicationGroupCountFormat" xml:space="preserve"><value>{0} 个菜单项</value></data>
+  <data name="ApplicationGroupExpand" xml:space="preserve"><value>展开分组</value></data>
+  <data name="ApplicationGroupCollapse" xml:space="preserve"><value>折叠分组</value></data>
   <data name="ApplicationGroupDisableAll" xml:space="preserve"><value>全部禁用</value></data>
   <data name="Back" xml:space="preserve"><value>返回</value></data>
   <data name="LoadingStatus" xml:space="preserve"><value>正在加载…</value></data>
@@ -1599,9 +1608,9 @@
   <data name="OpenWithIdentityUnavailable" xml:space="preserve"><value>无法验证程序身份。需为现有本地文件的绝对路径，不能使用环境变量或符号链接，文件不能超过 128 MiB。</value></data>
   <data name="OpenWithMonitorChanged" xml:space="preserve"><value>注册已改变，请核查来源与命令。</value></data>
   <data name="OpenWithMonitorConflict" xml:space="preserve"><value>保护需要审核：身份、可见性归属或纠正次数存在冲突，已停止自动写入。可停止保护以接受注册，或核查后禁用并重新授权。</value></data>
-  <data name="OpenWithMonitoringChanged" xml:space="preserve"><value>打开方式注册已变化，请前往待审批处理。</value></data>
+  <data name="OpenWithMonitoringChanged" xml:space="preserve"><value>打开方式注册已变化，请前往待审核处理。</value></data>
   <data name="OpenWithMonitorMissing" xml:space="preserve"><value>受保护注册不存在。规则仍保留，可在此停止保护。</value></data>
-  <data name="OpenWithMonitorNew" xml:space="preserve"><value>新注册待审核，请前往待审批处理。</value></data>
+  <data name="OpenWithMonitorNew" xml:space="preserve"><value>新注册待审核，请前往待审核处理。</value></data>
   <data name="OpenWithMonitorReapplied" xml:space="preserve"><value>已重新禁用并验证被重新注册或启用的应用；未执行删除。</value></data>
   <data name="OpenWithMonitorReRegistered" xml:space="preserve"><value>应用注册再次出现；已有的删除备份仍保留。</value></data>
   <data name="OpenWithMonitorUncertain" xml:space="preserve"><value>物理结果需要核实。在权威核对成功前暂停审核操作和自动重试。</value></data>
@@ -1661,20 +1670,20 @@
   <data name="OpenWithStaleReview" xml:space="preserve"><value>注册内容或审核代际已改变，请刷新并检查当前注册后再决定。</value></data>
   <data name="OpenWithVisibilityUnverified" xml:space="preserve"><value>可见性尚未核实</value></data>
   <data name="DebugOpenWithTitle" xml:space="preserve"><value>模拟打开方式注册</value></data>
-  <data name="DebugOpenWithHelp" xml:space="preserve"><value>请保持后端运行。创建前先核实监控基线；创建后最多等待两分钟，查询真实待审批状态，期间暂停清理。不安装或执行软件。</value></data>
+  <data name="DebugOpenWithHelp" xml:space="preserve"><value>请保持后端运行。创建前先核实监控基线；创建后最多等待两分钟，查询真实待审核状态，期间暂停清理。不安装或执行软件。</value></data>
   <data name="DebugOpenWithCreate" xml:space="preserve"><value>模拟新软件注册</value></data>
   <data name="DebugOpenWithCleanup" xml:space="preserve"><value>清理测试注册</value></data>
-  <data name="DebugOpenWithCreated" xml:space="preserve"><value>注册已创建并回读验证，正在等待进入待审批，请保留注册：</value></data>
+  <data name="DebugOpenWithCreated" xml:space="preserve"><value>注册已创建并回读验证，正在等待进入待审核，请保留注册：</value></data>
   <data name="DebugOpenWithCleaned" xml:space="preserve"><value>已移除并核实 {0} 个测试注册，监控稳定后会同步队列。</value></data>
   <data name="DebugOpenWithFailed" xml:space="preserve"><value>操作失败或未能核实。请检查注册表和前端日志，可能仍有未完成的测试注册。</value></data>
   <data name="DebugOpenWithBaselineWaiting" xml:space="preserve"><value>尚未确认后端监控基线。请保持后端运行，稍后重试；更新程序后请重启后端以加载最新构建。</value></data>
-  <data name="DebugOpenWithPendingConfirmed" xml:space="preserve"><value>已确认进入待审批。托盘气泡是否显示仍由 Windows 决定：</value></data>
-  <data name="DebugOpenWithPendingUnverified" xml:space="preserve"><value>注册表项已创建，但尚未确认进入待审批。请先保留注册并检查后端日志，再决定是否继续创建。</value></data>
+  <data name="DebugOpenWithPendingConfirmed" xml:space="preserve"><value>已确认进入待审核。托盘气泡是否显示仍由 Windows 决定：</value></data>
+  <data name="DebugOpenWithPendingUnverified" xml:space="preserve"><value>注册表项已创建，但尚未确认进入待审核。请先保留注册并检查后端日志，再决定是否继续创建。</value></data>
   <data name="OpenWithAllowRegistration" xml:space="preserve"><value>通过并放行</value></data>
-  <data name="OpenWithReviewPreserveDisabled" xml:space="preserve"><value>该注册原已禁用。确认时保留可见性数据，拒绝则保持禁用；审批不会删除原有或第三方禁用值。</value></data>
+  <data name="OpenWithReviewPreserveDisabled" xml:space="preserve"><value>该注册原已禁用。确认时保留可见性数据，拒绝则保持禁用；审核不会删除原有或第三方禁用值。</value></data>
   <data name="OpenWithMonitorIsolationFailed" xml:space="preserve"><value>隔离未成功，该注册不会进入待审核。请检查注册和后端日志；写入结果不确定时只进行核对。</value></data>
   <data name="OpenWithStopProtectionBeforeAllow" xml:space="preserve"><value>持久保护仍有独立授权。请先检查并停止该保护，再放行此隔离注册。</value></data>
-  <data name="OpenWithReviewRequired" xml:space="preserve"><value>该注册正在等待审核，请先到待审批处理，再启用或授权持久保护。</value></data>
+  <data name="OpenWithReviewRequired" xml:space="preserve"><value>该注册正在等待审核，请先到待审核处理，再启用或授权持久保护。</value></data>
   <data name="AcknowledgementUncertain" xml:space="preserve"><value>无法确认是否已保存此次确认，请刷新以核对结果。</value></data>
   <data name="PurgeDeletedItems" xml:space="preserve"><value>清空已删除项</value></data>
   <data name="PurgeDeletedItemsTooltip" xml:space="preserve"><value>永久清理本分类全部已删除菜单项及恢复备份。</value></data>
@@ -1723,7 +1732,7 @@
     <value>没有开启前的图标备份。关闭此开关时会保留现有图标，并记住关闭状态。</value>
   </data>
   <data name="PortableApprovalMigrationPrompt" xml:space="preserve">
-    <value>便携版发现旧后台审批留下的 {0} 条待处理记录。能够核实的记录将转为普通菜单记录，保留当前菜单的启用状态、设置和恢复文件。后台保护和审批仍可在安装版中使用。选择“确定”继续，或取消以保留原有数据。</value>
+    <value>便携版发现旧后台审核留下的 {0} 条待处理记录。能够核实的记录将转为普通菜单记录，保留当前菜单的启用状态、设置和恢复文件。后台保护和审核仍可在安装版中使用。选择“确定”继续，或取消以保留原有数据。</value>
   </data>
   <data name="PortableStartupDialogTitle" xml:space="preserve">
     <value>Context Menu Manager Plus - 便携版</value>

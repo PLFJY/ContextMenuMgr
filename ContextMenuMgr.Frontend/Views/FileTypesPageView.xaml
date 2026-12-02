@@ -11,41 +11,9 @@
         <TabControl
             x:Name="MainTabControl"
             Margin="0,8,0,0"
+            SelectionChanged="MainTabControl_SelectionChanged"
             Visibility="{Binding IsBatchManagementActive, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-            <TabItem>
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="Document24" />
-                        <ui:TextBlock Text="{Binding ShortcutTab.Title}" />
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="12">
-                    <views:SceneBrowserView DataContext="{Binding ShortcutTab}" />
-                </Grid>
-            </TabItem>
-            <TabItem>
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="AppsAddIn24" />
-                        <ui:TextBlock Text="{Binding UwpShortcutTab.Title}" />
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="12">
-                    <views:SceneBrowserView DataContext="{Binding UwpShortcutTab}" />
-                </Grid>
-            </TabItem>
-            <TabItem>
-                <TabItem.Header>
-                    <StackPanel Orientation="Horizontal">
-                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="WindowConsole20" />
-                        <ui:TextBlock Text="{Binding ExecutableTab.Title}" />
-                    </StackPanel>
-                </TabItem.Header>
-                <Grid Margin="12">
-                    <views:SceneBrowserView DataContext="{Binding ExecutableTab}" />
-                </Grid>
-            </TabItem>
-            <TabItem IsSelected="True">
+            <TabItem IsSelected="True" Tag="{Binding CustomExtensionTab.SceneKind}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Margin="0,0,6,0" Symbol="DocumentText24" />
@@ -56,7 +24,40 @@
                     <views:SceneBrowserView DataContext="{Binding CustomExtensionTab}" />
                 </Grid>
             </TabItem>
-            <TabItem>
+            <TabItem Tag="{Binding ShortcutTab.SceneKind}">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="Document24" />
+                        <ui:TextBlock Text="{Binding ShortcutTab.Title}" />
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid Margin="12">
+                    <views:SceneBrowserView DataContext="{Binding ShortcutTab}" />
+                </Grid>
+            </TabItem>
+            <TabItem Tag="{Binding UwpShortcutTab.SceneKind}">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="AppsAddIn24" />
+                        <ui:TextBlock Text="{Binding UwpShortcutTab.Title}" />
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid Margin="12">
+                    <views:SceneBrowserView DataContext="{Binding UwpShortcutTab}" />
+                </Grid>
+            </TabItem>
+            <TabItem Tag="{Binding ExecutableTab.SceneKind}">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Margin="0,0,6,0" Symbol="WindowConsole20" />
+                        <ui:TextBlock Text="{Binding ExecutableTab.Title}" />
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid Margin="12">
+                    <views:SceneBrowserView DataContext="{Binding ExecutableTab}" />
+                </Grid>
+            </TabItem>
+            <TabItem Tag="{Binding PerceivedTypeTab.SceneKind}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Margin="0,0,6,0" Symbol="TextNumberListLtr24" />
@@ -67,7 +68,7 @@
                     <views:SceneBrowserView DataContext="{Binding PerceivedTypeTab}" />
                 </Grid>
             </TabItem>
-            <TabItem>
+            <TabItem Tag="{Binding DirectoryTypeTab.SceneKind}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Margin="0,0,6,0" Symbol="Folder24" />
@@ -78,7 +79,7 @@
                     <views:SceneBrowserView DataContext="{Binding DirectoryTypeTab}" />
                 </Grid>
             </TabItem>
-            <TabItem>
+            <TabItem Tag="{Binding UnknownTypeTab.SceneKind}">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Margin="0,0,6,0" Symbol="Document24" />

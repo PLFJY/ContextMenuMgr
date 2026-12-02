@@ -44,6 +44,16 @@ public partial class DetailedEditGroupViewModel : ObservableObject
     /// </summary>
     public string? FilePath { get; }
 
+    public string NavigationSubtitle { get; private set; } = string.Empty;
+
+    public void SetNavigationSubtitle(string? value)
+    {
+        var subtitle = value ?? string.Empty;
+        if (NavigationSubtitle == subtitle) return;
+        NavigationSubtitle = subtitle;
+        OnPropertyChanged(nameof(NavigationSubtitle));
+    }
+
     /// <summary>
     /// Gets a value indicating whether ini Group.
     /// </summary>

@@ -66,6 +66,11 @@ public sealed class FrontendSettings
     public ContextMenuListViewMode ContextMenuListViewMode { get; set; } = ContextMenuListViewMode.Compact;
 
     /// <summary>
+    /// Gets or sets the independent Windows 11 context-menu list presentation mode.
+    /// </summary>
+    public ContextMenuListViewMode Windows11ContextMenuListViewMode { get; set; } = ContextMenuListViewMode.Detailed;
+
+    /// <summary>
     /// Gets or sets the open More Regedit.
     /// </summary>
     public bool OpenMoreRegedit { get; set; }

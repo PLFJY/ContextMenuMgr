@@ -1,6 +1,7 @@
 using System.Windows.Controls;
 using System.ComponentModel;
 using System.Windows.Data;
+using System.Windows.Threading;
 using ContextMenuMgr.Contracts;
 using ContextMenuMgr.Frontend.ViewModels;
 
@@ -15,15 +16,18 @@ public partial class SpecialMenuContentView : UserControl
     private readonly CollectionContainer _readOnlyRows = new();
     private bool _subscribed;
     private System.Windows.Window? _owner;
+    private readonly DispatcherTimer _documentIconRepairInfoCloseTimer = new(DispatcherPriority.Background);
     /// <summary>
     /// Initializes a new instance of the <see cref="SpecialMenuContentView"/> class.
     /// </summary>
     public SpecialMenuContentView()
     {
         InitializeComponent();
+        _documentIconRepairInfoCloseTimer.Interval = TimeSpan.FromMilliseconds(250);
+        _documentIconRepairInfoCloseTimer.Tick += OnDocumentIconRepairInfoCloseTimerTick;
         Loaded += OnLoaded;
         DataContextChanged += (_, _) => ConfigureRows();
-        Unloaded += (_, _) => Unsubscribe();
+        Unloaded += OnUnloaded;
     }
 
     private void ConfigureRows()
@@ -80,6 +84,90 @@ public partial class SpecialMenuContentView : UserControl
 
     private void UpdateReadOnlyRows() => _readOnlyRows.Collection = _viewModel is { IsOpenWithReadOnlyExpanded: true }
         ? _viewModel.OpenWithReadOnlyItemsView : Array.Empty<SpecialMenuItemViewModel>();
+
+    private void DocumentIconRepairInfoButton_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        OpenDocumentIconRepairInfo();
+    }
+
+    private void DocumentIconRepairInfoButton_GotKeyboardFocus(object sender, System.Windows.RoutedEventArgs e)
+    {
+        OpenDocumentIconRepairInfo();
+    }
+
+    private void DocumentIconRepairInfoButton_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            _documentIconRepairInfoCloseTimer.Stop();
+            DocumentIconRepairInfoPopup.IsOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void DocumentIconRepairInfoButton_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        ScheduleDocumentIconRepairInfoClose();
+    }
+
+    private void DocumentIconRepairInfoButton_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        OpenDocumentIconRepairInfo();
+    }
+
+    private void DocumentIconRepairInfoButton_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        ScheduleDocumentIconRepairInfoClose();
+    }
+
+    private void DocumentIconRepairInfoPopupSurface_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _documentIconRepairInfoCloseTimer.Stop();
+    }
+
+    private void DocumentIconRepairInfoPopupSurface_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        ScheduleDocumentIconRepairInfoClose();
+    }
+
+    private void DocumentIconRepairInfoPopup_Closed(object? sender, EventArgs e)
+    {
+        _documentIconRepairInfoCloseTimer.Stop();
+    }
+
+    private void OpenDocumentIconRepairInfo()
+    {
+        _documentIconRepairInfoCloseTimer.Stop();
+        DocumentIconRepairInfoPopup.IsOpen = true;
+    }
+
+    private void ScheduleDocumentIconRepairInfoClose()
+    {
+        if (DocumentIconRepairInfoButton.IsMouseOver || DocumentIconRepairInfoPopupSurface.IsMouseOver)
+        {
+            _documentIconRepairInfoCloseTimer.Stop();
+            return;
+        }
+
+        _documentIconRepairInfoCloseTimer.Stop();
+        _documentIconRepairInfoCloseTimer.Start();
+    }
+
+    private void OnDocumentIconRepairInfoCloseTimerTick(object? sender, EventArgs e)
+    {
+        _documentIconRepairInfoCloseTimer.Stop();
+        if (!DocumentIconRepairInfoButton.IsMouseOver && !DocumentIconRepairInfoPopupSurface.IsMouseOver)
+        {
+            DocumentIconRepairInfoPopup.IsOpen = false;
+        }
+    }
+
+    private void OnUnloaded(object sender, System.Windows.RoutedEventArgs e)
+    {
+        _documentIconRepairInfoCloseTimer.Stop();
+        DocumentIconRepairInfoPopup.IsOpen = false;
+        Unsubscribe();
+    }
 
     private async void OnLoaded(object sender, System.Windows.RoutedEventArgs e)
     {

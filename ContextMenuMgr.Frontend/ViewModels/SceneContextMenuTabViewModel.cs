@@ -142,6 +142,8 @@ public partial class SceneContextMenuTabViewModel : ObservableObject, IDisposabl
     /// </summary>
     public string IconSymbol { get; }
 
+    public ContextMenuSceneKind SceneKind => _sceneKind;
+
     /// <summary>
     /// Gets or sets the title.
     /// </summary>

@@ -4,7 +4,12 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Collections.ObjectModel;
 using System.Security.Principal;
+using System.Windows.Controls;
+using System.Windows.Data;
+using ContextMenuMgr.Contracts;
 using ContextMenuMgr.Frontend.Services;
+using ContextMenuMgr.Frontend.ViewModels;
+using ContextMenuMgr.Frontend.Views;
 using Microsoft.Win32;
 
 namespace ContextMenuMgr.Frontend;
@@ -14,6 +19,11 @@ public partial class DebugToolsWindow : Wpf.Ui.Controls.FluentWindow
     private readonly UpdateCheckService _updateCheckService;
     private readonly LocalizationService _localization;
     private readonly IBackendClient _backendClient;
+    private readonly IconPreviewService _iconPreviewService;
+    private readonly ContextMenuItemActionsService _itemActionsService;
+    private readonly CategoryPageView _menuTemplateOwner = new();
+    private ContextMenuItemViewModel? _menuPreviewItem;
+    private bool _menuPreviewCompact;
     private CancellationTokenSource? _previewSequence;
     private CancellationTokenSource? _openWithSequence;
     private const string DebugOpenWithPrefix = "ContextMenuMgrPlus.DebugOpenWith.";
@@ -145,23 +155,84 @@ public partial class DebugToolsWindow : Wpf.Ui.Controls.FluentWindow
 
     public DebugToolsWindow(
         UpdateCheckService updateCheckService,
-        LocalizationService localization, IBackendClient backendClient)
+        LocalizationService localization, IBackendClient backendClient,
+        IconPreviewService iconPreviewService, ContextMenuItemActionsService itemActionsService)
     {
         _updateCheckService = updateCheckService;
         _localization = localization;
         _backendClient = backendClient;
+        _iconPreviewService = iconPreviewService;
+        _itemActionsService = itemActionsService;
 
         InitializeComponent();
         DataContext = this;
         WindowChromeTitleBarFactory.Apply(this, 44);
         ApplyWindowIcon();
         RefreshLocalizedText();
+        UpdateMenuStatePreview();
 
         StateChanged += (_, _) => UpdateMaximizeButtonIcon();
         _localization.LanguageChanged += OnLanguageChanged;
         Closed += (_, _) => _localization.LanguageChanged -= OnLanguageChanged;
         Closed += (_, _) => _previewSequence?.Cancel();
         Closed += (_, _) => _openWithSequence?.Cancel();
+        Closed += (_, _) => _menuPreviewItem?.Dispose();
+    }
+
+    private void OnMenuStateChanged(object sender, SelectionChangedEventArgs e) => UpdateMenuStatePreview();
+
+    private void OnMenuModeChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton button && button.IsChecked == true)
+        {
+            _menuPreviewCompact = string.Equals(button.Content as string, "紧凑视图", StringComparison.Ordinal);
+            UpdateMenuStatePreview();
+        }
+    }
+
+    private void UpdateMenuStatePreview()
+    {
+        if (MenuStatePreviewFrame is null || MenuStateSelector is null || _localization is null || _iconPreviewService is null) return;
+        var state = MenuStateSelector.SelectedIndex;
+        var entry = new ContextMenuEntry
+        {
+            Id = "debug:menu-preview", Category = ContextMenuCategory.File,
+            EntryKind = ContextMenuEntryKind.ShellVerb, KeyName = "DebugPreview",
+            DisplayName = "调试菜单项", RegistryPath = @"HKEY_CURRENT_USER\Software\Classes\*\shell\DebugPreview",
+            CommandText = "notepad.exe \"%1\"", Notes = "用于观察菜单项状态的示例说明。",
+            IsEnabled = state != 1, IsDeleted = state == 2, HasBackup = state == 2,
+            DeletedAtUtc = state == 2 ? DateTimeOffset.UtcNow : null,
+            IsPresentInRegistry = state != 3, IsPendingApproval = state == 4,
+            HasConsistencyIssue = state == 9, ConsistencyIssue = state == 9 ? "调试：模拟一致性问题" : null,
+            DetectedChangeKind = state switch { 5 => ContextMenuChangeKind.Added, 6 => ContextMenuChangeKind.Modified,
+                7 => ContextMenuChangeKind.Removed, 8 => ContextMenuChangeKind.Reappeared, _ => ContextMenuChangeKind.None }
+        };
+        var item = new ContextMenuItemViewModel(entry, _localization, _iconPreviewService, _itemActionsService)
+        {
+            IsBackendAvailable = state != 10,
+            IsDeleteOutcomeUncertain = state == 12
+        };
+        if (state == 11) item.MarkToggleOutcomeUncertain();
+        var template = (DataTemplate)_menuTemplateOwner.Resources[new DataTemplateKey(typeof(ContextMenuItemViewModel))];
+        var list = new ListBox { ItemTemplate = template, ItemsSource = new[] { item }, IsHitTestVisible = false,
+            Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0) };
+        var page = new Page { DataContext = new MenuPreviewPageContext(_menuPreviewCompact, _localization), Content = list };
+        MenuStatePreviewFrame.Content = page;
+        _menuPreviewItem?.Dispose();
+        _menuPreviewItem = item;
+    }
+
+    private sealed class MenuPreviewPageContext(bool compact, LocalizationService localization)
+    {
+        public bool IsCompactView => compact;
+        public bool IsDetailedView => !compact;
+        public string DeleteText => localization.Translate("Delete");
+        public string PermanentDeleteText => localization.Translate("PermanentDelete");
+        public string CancelText => localization.Translate("DialogCancel");
+        public string RegistryMissingText => localization.Translate("RegistryMissingText");
+        public ICommand? DeleteOrUndoCommand => null;
+        public ICommand? OpenPermanentDeleteFlyoutCommand => null;
+        public ICommand? ConfirmPermanentDeleteCommand => null;
     }
 
     private async void OnPlayMenuListPreviewClick(object sender, RoutedEventArgs e)

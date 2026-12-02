@@ -17,6 +17,9 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
     private readonly ContextMenuItemActionsService _actionsService;
     private readonly FrontendSettingsService _settingsService;
     private readonly ContextMenuApplicationIdentityService _identityService;
+    private IReadOnlyDictionary<ContextMenuSceneKind, SceneContextMenuTabViewModel> _tabsBySceneKind =
+        new Dictionary<ContextMenuSceneKind, SceneContextMenuTabViewModel>();
+    private ContextMenuSceneKind _selectedSceneKind = ContextMenuSceneKind.CustomExtension;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileTypesPageViewModel"/> class.
@@ -152,6 +155,17 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
             CreateDirectoryTypeOptions(localization),
             "Document");
 
+        _tabsBySceneKind = new[]
+        {
+            ShortcutTab,
+            UwpShortcutTab,
+            ExecutableTab,
+            CustomExtensionTab,
+            PerceivedTypeTab,
+            DirectoryTypeTab,
+            UnknownTypeTab
+        }.ToDictionary(static tab => tab.SceneKind);
+
         _localization.LanguageChanged += OnLanguageChanged;
     }
 
@@ -192,8 +206,16 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
 
     public string Title => _localization.Translate("FileTypesPageTitle");
 
-    [ObservableProperty]
-    public partial int SelectedTabIndex { get; set; } = -1;
+    public ContextMenuSceneKind SelectedSceneKind
+    {
+        get => _selectedSceneKind;
+        set
+        {
+            if (value == _selectedSceneKind || !_tabsBySceneKind.ContainsKey(value)) return;
+            _selectedSceneKind = value;
+            OnPropertyChanged(nameof(SelectedSceneKind));
+        }
+    }
 
     [ObservableProperty]
     public partial bool IsBatchManagementActive { get; set; }
@@ -262,55 +284,50 @@ public partial class FileTypesPageViewModel : ObservableObject, IDisposable
 
     public Task RefreshAsync() => IsBatchManagementActive && BatchManagement is not null
         ? BatchManagement.RefreshAsync()
-        : (SelectedTabIndex switch {
-            1 => UwpShortcutTab, 2 => ExecutableTab, 3 => CustomExtensionTab,
-            4 => PerceivedTypeTab, 5 => DirectoryTypeTab, 6 => UnknownTypeTab, _ => ShortcutTab }).RefreshAsync();
+        : _tabsBySceneKind[SelectedSceneKind].RefreshAsync();
 
     public async Task ApplyAnalysisResultAsync(FileTypeAnalysisResult result)
     {
+        if (!_tabsBySceneKind.TryGetValue(result.SceneKind, out var tab))
+        {
+            await FrontendMessageBox.ShowErrorAsync(
+                _localization.Format("UnsupportedSceneKind", result.SceneKind),
+                _localization.Translate("MenuAnalysisTitle"));
+            return;
+        }
+
         switch (result.SceneKind)
         {
             case ContextMenuSceneKind.LnkFile:
-                ShortcutTab.ScopeValue = "lnkfile";
-                SelectedTabIndex = 0;
-                await ShortcutTab.RefreshAsync();
+                tab.ScopeValue = "lnkfile";
                 break;
             case ContextMenuSceneKind.UwpShortcut:
-                UwpShortcutTab.ScopeValue = "Launcher.ImmersiveApplication";
-                SelectedTabIndex = 1;
-                await UwpShortcutTab.RefreshAsync();
+                tab.ScopeValue = "Launcher.ImmersiveApplication";
                 break;
             case ContextMenuSceneKind.ExeFile:
-                ExecutableTab.ScopeValue = "exefile";
-                SelectedTabIndex = 2;
-                await ExecutableTab.RefreshAsync();
+                tab.ScopeValue = "exefile";
                 break;
             case ContextMenuSceneKind.CustomExtension:
-                CustomExtensionTab.ScopeValue = result.ScopeValue ?? string.Empty;
-                SelectedTabIndex = 3;
-                await CustomExtensionTab.RefreshAsync();
+                tab.ScopeValue = result.ScopeValue ?? string.Empty;
                 break;
             case ContextMenuSceneKind.PerceivedType:
-                PerceivedTypeTab.ScopeValue = result.ScopeValue ?? string.Empty;
-                SelectedTabIndex = 4;
-                await PerceivedTypeTab.RefreshAsync();
+                tab.ScopeValue = result.ScopeValue ?? string.Empty;
                 break;
             case ContextMenuSceneKind.DirectoryType:
-                DirectoryTypeTab.ScopeValue = result.ScopeValue ?? "Document";
-                SelectedTabIndex = 5;
-                await DirectoryTypeTab.RefreshAsync();
+                tab.ScopeValue = result.ScopeValue ?? "Document";
                 break;
             case ContextMenuSceneKind.UnknownType:
-                UnknownTypeTab.ScopeValue = "Unknown";
-                SelectedTabIndex = 6;
-                await UnknownTypeTab.RefreshAsync();
+                tab.ScopeValue = "Unknown";
                 break;
             default:
                 await FrontendMessageBox.ShowErrorAsync(
                     _localization.Format("UnsupportedSceneKind", result.SceneKind),
                     _localization.Translate("MenuAnalysisTitle"));
-                break;
+                return;
         }
+
+        SelectedSceneKind = result.SceneKind;
+        await tab.RefreshAsync();
     }
 
     private static IReadOnlyList<SceneOptionViewModel> CreatePerceivedTypeOptions(LocalizationService localization)

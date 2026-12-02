@@ -1,3 +1,6 @@
+using System.Windows;
+using System.Windows.Controls;
+
 namespace ContextMenuMgr.Frontend.Views;
 
 /// <summary>
@@ -13,5 +16,17 @@ public partial class SceneBrowserView : System.Windows.Controls.UserControl
         InitializeComponent();
         Loaded += (_, _) => (DataContext as ViewModels.SceneContextMenuTabViewModel)?.RefreshSearchImmediately();
         Unloaded += (_, _) => (DataContext as ViewModels.SceneContextMenuTabViewModel)?.CancelPendingSearch();
+    }
+
+    private void MoreActionsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } contextMenu } button)
+        {
+            return;
+        }
+
+        contextMenu.PlacementTarget = button;
+        contextMenu.IsOpen = true;
+        e.Handled = true;
     }
 }

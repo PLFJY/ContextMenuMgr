@@ -49,6 +49,27 @@
                             Content="{Binding RefreshText}"
                             Icon="{ui:SymbolIcon Symbol=ArrowClockwise24}" />
                     </Grid>
+                    <WrapPanel Margin="0,10,0,0">
+                        <TextBlock
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding DisplayModeText}" />
+                        <RadioButton
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Content="{Binding CompactViewText}"
+                            GroupName="Windows11ContextMenuListViewMode"
+                            IsChecked="{Binding IsCompactView, Mode=TwoWay}"
+                            ToolTip="{Binding CompactViewTooltip}" />
+                        <RadioButton
+                            VerticalAlignment="Center"
+                            Content="{Binding DetailedViewText}"
+                            GroupName="Windows11ContextMenuListViewMode"
+                            IsChecked="{Binding IsDetailedView, Mode=TwoWay}"
+                            ToolTip="{Binding DetailedViewTooltip}" />
+                    </WrapPanel>
                     <TextBlock
                         Margin="0,8,0,0"
                         Foreground="{DynamicResource SystemFillColorCautionBrush}"
@@ -72,7 +93,18 @@
                 Visibility="{Binding ShowListContent, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type viewModels:Windows11ContextMenuItemViewModel}">
-                        <Border Padding="16,14" Style="{StaticResource ContextMenuItemCardStyle}">
+                        <Border>
+                            <Border.Style>
+                                <Style BasedOn="{StaticResource ContextMenuItemCardStyle}" TargetType="Border">
+                                    <Setter Property="Padding" Value="16,14" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=Page}}" Value="True">
+                                            <Setter Property="Margin" Value="0,0,0,4" />
+                                            <Setter Property="Padding" Value="8,7" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="44" />
@@ -150,15 +182,43 @@
                                             FontSize="12"
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                             Text="{Binding PackageIdentityText}"
-                                            TextWrapping="Wrap"
-                                            Visibility="{Binding IsSystemCommand, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                            TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding DataContext.IsDetailedView, RelativeSource={RelativeSource AncestorType=Page}}" Value="True" />
+                                                                <Condition Binding="{Binding IsSystemCommand}" Value="False" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock
                                             Margin="0,3,0,0"
                                             FontSize="11"
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                             Text="{Binding FileLocationText}"
-                                            TextWrapping="Wrap"
-                                            Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding DataContext.IsDetailedView, RelativeSource={RelativeSource AncestorType=Page}}" Value="True" />
+                                                                <Condition Binding="{Binding HasFileLocation}" Value="True" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                     <TextBlock
                                         Margin="0,5,0,0"
@@ -223,7 +283,7 @@
                                             CanToggle="{Binding CanToggle}"
                                             IsBusy="{Binding IsBusy}"
                                             IsChecked="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                            Label="{Binding ToggleLabel}"
+                                            Label=""
                                             Visibility="{Binding ShowToggle, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         <StackPanel
                                             HorizontalAlignment="Right"

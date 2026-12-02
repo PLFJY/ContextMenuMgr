@@ -229,7 +229,7 @@ public partial class OtherRulesPageViewModel : ObservableObject, IDisposable
             group.Dispose();
         }
 
-        EnhanceGroups = _ruleCatalogService
+        var enhanceGroups = _ruleCatalogService
             .LoadEnhanceMenuGroups()
             .Select(definition => new EnhanceMenuGroupViewModel(
                 definition,
@@ -238,16 +238,29 @@ public partial class OtherRulesPageViewModel : ObservableObject, IDisposable
                 iconPreviewService,
                 RefreshWorkspaceAndEnhanceStatesAsync))
             .ToArray();
+        foreach (var duplicateTitle in enhanceGroups.GroupBy(static group => group.Title, StringComparer.CurrentCultureIgnoreCase)
+                     .Where(static group => group.Count() > 1))
+        {
+            foreach (var group in duplicateTitle) group.SetNavigationSubtitle(group.RegistryPath);
+        }
+        EnhanceGroups = enhanceGroups;
 
         SelectedEnhanceGroup = EnhanceGroups.FirstOrDefault(group =>
             string.Equals(group.RegistryPath, selectedEnhanceRegistryPath, StringComparison.OrdinalIgnoreCase))
             ?? EnhanceGroups.FirstOrDefault();
 
-        DetailedEditGroups = _ruleCatalogService
+        var detailedEditGroups = _ruleCatalogService
             .LoadDetailedEditGroups()
             .Select(definition => new DetailedEditGroupViewModel(definition, detailedEditRuleService, _localization))
             .Where(static group => group.IsAvailable)
             .ToArray();
+        foreach (var duplicateTitle in detailedEditGroups.GroupBy(static group => group.Title, StringComparer.CurrentCultureIgnoreCase)
+                     .Where(static group => group.Count() > 1))
+        {
+            foreach (var group in duplicateTitle)
+                group.SetNavigationSubtitle(group.RegistryPath ?? group.FilePath ?? group.HandlerClsid);
+        }
+        DetailedEditGroups = detailedEditGroups;
 
         SelectedDetailedEditGroup = DetailedEditGroups.FirstOrDefault();
     }

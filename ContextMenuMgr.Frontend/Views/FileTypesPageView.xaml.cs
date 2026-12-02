@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using ContextMenuMgr.Contracts;
 
 namespace ContextMenuMgr.Frontend.Views;
 
@@ -9,6 +10,8 @@ namespace ContextMenuMgr.Frontend.Views;
 /// </summary>
 public partial class FileTypesPageView : Page
 {
+    private bool _synchronizingTabSelection;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FileTypesPageView"/> class.
     /// </summary>
@@ -16,6 +19,7 @@ public partial class FileTypesPageView : Page
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => ApplySelectedTab();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -30,22 +34,50 @@ public partial class FileTypesPageView : Page
             newVm.PropertyChanged += OnViewModelPropertyChanged;
         }
 
-        ApplySelectedTabIndex();
+        ApplySelectedTab();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == "SelectedTabIndex")
+        if (e.PropertyName == nameof(ViewModels.FileTypesPageViewModel.SelectedSceneKind))
         {
-            ApplySelectedTabIndex();
+            ApplySelectedTab();
         }
     }
 
-    private void ApplySelectedTabIndex()
+    private void ApplySelectedTab()
     {
-        if (DataContext is ViewModels.FileTypesPageViewModel vm && vm.SelectedTabIndex >= 0)
+        if (DataContext is not ViewModels.FileTypesPageViewModel vm)
         {
-            MainTabControl.SelectedIndex = vm.SelectedTabIndex;
+            return;
         }
+
+        var selectedTab = MainTabControl.Items
+            .OfType<TabItem>()
+            .FirstOrDefault(tab => tab.Tag is ContextMenuSceneKind sceneKind && sceneKind == vm.SelectedSceneKind);
+        if (selectedTab is null || ReferenceEquals(MainTabControl.SelectedItem, selectedTab)) return;
+
+        _synchronizingTabSelection = true;
+        try
+        {
+            MainTabControl.SelectedItem = selectedTab;
+        }
+        finally
+        {
+            _synchronizingTabSelection = false;
+        }
+    }
+
+    private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_synchronizingTabSelection
+            || !ReferenceEquals(e.Source, MainTabControl)
+            || MainTabControl.SelectedItem is not TabItem { Tag: ContextMenuSceneKind sceneKind }
+            || DataContext is not ViewModels.FileTypesPageViewModel vm)
+        {
+            return;
+        }
+
+        vm.SelectedSceneKind = sceneKind;
     }
 }

@@ -118,6 +118,8 @@ public partial class ContextMenuItemViewModel : ObservableObject, IDisposable
 
     public string RegistryPath => Entry.RegistryPath;
 
+    public string InlineRegistryPath => _localization.Format("InlineRegistryPathFormat", RegistryPath);
+
     public string FileTypeRegistrationSource => GetFileTypeRegistrationSource(Entry.SourceRootPath, Entry.RegistryPath);
 
     public string Notes => Entry.Id switch
@@ -713,6 +715,7 @@ public partial class ContextMenuItemViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(KeyName));
         OnPropertyChanged(nameof(EditableText));
         OnPropertyChanged(nameof(RegistryPath));
+        OnPropertyChanged(nameof(InlineRegistryPath));
         OnPropertyChanged(nameof(FileTypeRegistrationSource));
         OnPropertyChanged(nameof(Notes));
         OnPropertyChanged(nameof(ShowNotes));
@@ -1148,6 +1151,7 @@ public partial class ContextMenuItemViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DetailsExportRegistryLabel));
         OnPropertyChanged(nameof(DetailsClsidLocationLabel));
         OnPropertyChanged(nameof(InlineCommandText));
+        OnPropertyChanged(nameof(InlineRegistryPath));
         OnPropertyChanged(nameof(DeepAnalyzeMenuItemText));
         OnPropertyChanged(nameof(DeepAnalyzeMenuItemTooltip));
         OnPropertyChanged(nameof(ApprovalRemoveConfirmationText));

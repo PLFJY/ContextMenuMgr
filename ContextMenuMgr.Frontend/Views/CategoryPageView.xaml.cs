@@ -152,4 +152,16 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
             item.Id);
         navigationService.Navigate(typeof(ApplicationGroupsPage));
     }
+
+    private void MoreActionsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } contextMenu } button)
+        {
+            return;
+        }
+
+        contextMenu.PlacementTarget = button;
+        contextMenu.IsOpen = true;
+        e.Handled = true;
+    }
 }

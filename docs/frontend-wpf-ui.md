@@ -22,6 +22,10 @@ Registry Write Protection 两宿主均显示，物理 Enabled/Disabled 才同步
 
 FileTypes 批量管理是内部隐藏 UserControl，不新增导航页/tab；返回保留原 tab。按需动作组显示物理来源，弱候选初始不纳入，确认固定选中物理项，取消只停止后续项。匹配/删除事务归[注册表模型](registry-model.md)。
 
+FileTypes 页签按 `ContextMenuSceneKind` 绑定和回读，不依赖显示顺序的索引；分析跳转先定位场景再查询。批量管理在固定说明/操作区下使用一个有界虚拟化列表，组折叠只隐藏行，不清除组或物理注册项的勾选。场景浏览器的范围、筛选和显示选项位于结果区之前；分析结果由其内部 `ModernScrollViewer` 独立滚动。
+
+Other Rules 保留顶部页签和 `ModernNavigationSelector` 的并排列表/详情交互。二级导航宽度按该页签实际内容区的 28% 计算并限制在 150–240 DIP，窄窗优先把宽度留给规则编辑区；两栏以细分隔线区分并各自滚动。导航只在同名组需要消歧时显示技术路径，所选组的完整路径仍在详情标题下。详细编辑保留原布尔异步切换、数值/字符串输入与 `ApplyCommand`，输入列伸缩，应用列自适应。
+
 默认激活（托盘普通点击/--show-main）有待审批时转 Approvals，否则常规文件页；异步队列加载后只在用户尚未改变默认目标时跳转。显式 OpenApprovals/OpenWith/itemId 目标优先，不被默认选择覆盖。Portable 没有审批能力，不能沿旧 Service UI 分支启动后台工作流。
 
 ## 主题、本地化与独立视觉树
@@ -66,7 +70,9 @@ ContextMenuGlobalSearchService 只搜**已加载** workspace 传统分类与 Win
 
 AutoSuggestBox 的 UserInput 事件 Handled=true 后自己更新 ItemsSource/IsSuggestionListOpen，避免控件默认过滤覆盖；SuggestionChosen 使用 SelectedItem，QuerySubmitted 使用 QueryText，Enter 打开首项，后台候选更新不重开弹层。导航通过 GlobalSearchNavigationFilterService 传页/类别/文字/Id，目标页消费；应用定位显示该组全部成员，用户编辑文字退出导航筛选，不额外扫描补救。
 
-分类/Scene 本地筛选可取消防抖，离页取消。HideDisabled 只隐藏未删除禁用项，deleted 保持可见；排序不按 enabled，防开关跳位。Win11 固定详细视图不读写 classic 列表模式。详细模板可去重与 command 完全相同的说明，但不改后端 Notes。
+分类/Scene 本地筛选可取消防抖，离页取消。HideDisabled 只隐藏未删除禁用项，deleted 保持可见；排序不按 enabled，防开关跳位。Win11 紧凑/详细视图由独立的 `Windows11ContextMenuListViewMode` 保存，不读写 classic 列表模式；身份、位置和说明只在详细视图显示。详细模板可去重与 command 完全相同的说明，但不改后端 Notes。
+
+应用分组使用展开状态和选择状态分离的扁平虚拟化行；折叠不修改行模型的勾选，重新构造组时按稳定身份恢复展开状态。标题栏搜索按可用空间伸缩；窗口缩窄时只收起标题和刷新文字，保留搜索及主要操作，条件操作仍按其原有条件出现。WPS 文档图标说明通过信息按钮的动态主题 Popup 提供，支持悬停、焦点/键盘和点击打开，离开延时关闭、Escape/外部点击关闭，视图卸载时关闭；条件恢复提示和原状态错误仍独立呈现。
 
 应用分组与审批勾选由行 VM 保存，不靠 ListBox selection；可见集合头部三态全选不改隐藏项，批次仍包括已勾隐藏项并显示数量。批次固定起始成员，逐项重核当前身份/状态，不把删除隐式换恢复，不纳入后来新项。应用分组成功达到目标才清勾选，失败/跳过/未知保留；审批已尝试行取消勾选、失败可重选。Busy 防跨组/逐行重复提交。
 
@@ -78,4 +84,4 @@ ModernScrollViewer/ModernListScroll 共用 wheel policy：完整刻度动画、�
 
 ViewModel Dispose/Unload 取消 refresh/debounce/icon/loading/animation，拆 language/settings/workspace/filter/activation 订阅。Frontend 本地打开文件/URL/Regedit 留用户 Session，Portable 通过原用户 token；Regedit 用完整 hive LastKey，同 Session 已有实例时 -m，不杀旧窗口，启动成功不证明定位正确。
 
-验证以 WPF 构建加真实主题/交叉语言/窄窗、Popup 键鼠、快速导航、Busy 首帧、缓存加载/不完整扫描/迟到结果、关闭清理为主。策略测试不证明模板/触摸/Explorer，DebugTools 仅 Debug 编译；SCM 与进程退出归[生命周期](runtime-lifecycle.md)。
+验证以 WPF 构建加真实主题/交叉语言/窄窗、Popup 键鼠、快速导航、Busy 首帧、缓存加载/不完整扫描/迟到结果、关闭清理为主。DebugTools 仅 Debug 编译；传统菜单状态预览复用分类卡片模板，模拟项仅在调试窗口内存中存在，不能执行卡片操作，状态不代表注册表或后端结果。策略测试不证明模板/触摸/Explorer；SCM 与进程退出归[生命周期](runtime-lifecycle.md)。

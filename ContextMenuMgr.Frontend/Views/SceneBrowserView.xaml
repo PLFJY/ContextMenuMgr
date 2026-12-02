@@ -28,6 +28,67 @@
                     Opacity="0.72"
                     Text="{Binding Description}"
                     TextWrapping="Wrap" />
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasTextSelector, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBlock
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                            FontSize="12"
+                            Opacity="0.72"
+                            Text="{Binding SelectorLabel}" />
+                        <TextBox
+                            Margin="0,0,8,0"
+                            Padding="10,6"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Text="{Binding ScopeValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <ui:Button
+                            Grid.Column="2"
+                            Padding="14,6"
+                            Command="{Binding RefreshCommand}"
+                            Content="{Binding SelectorButtonText}"
+                            Icon="{ui:SymbolIcon Symbol=ArrowSync24}" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasOptionSelector, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBlock
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Opacity="0.72"
+                            Text="{Binding SelectorLabel}" />
+                        <ComboBox
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            DisplayMemberPath="DisplayName"
+                            ItemsSource="{Binding Options}"
+                            SelectedItem="{Binding SelectedOption}" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Margin="0,12,0,0">
+                    <ui:TextBlock
+                        Margin="0,0,0,6"
+                        FontSize="12"
+                        Opacity="0.72"
+                        Text="{Binding SearchLabel}" />
+                    <TextBox
+                        HorizontalAlignment="Stretch"
+                        Padding="10,6"
+                        Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+
                 <WrapPanel Margin="0,12,0,0" HorizontalAlignment="Right">
                     <ui:TextBlock
                         Margin="0,0,8,0"
@@ -61,52 +122,6 @@
                         Content="{Binding AddMenuItemText}"
                         Icon="{ui:SymbolIcon Symbol=Add24}" />
                 </WrapPanel>
-
-                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasTextSelector, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <ui:TextBlock
-                        Margin="0,0,0,6"
-                        FontSize="12"
-                        Opacity="0.72"
-                        Text="{Binding SelectorLabel}" />
-                    <DockPanel>
-                        <TextBox
-                            MinWidth="260"
-                            Margin="0,0,8,0"
-                            Padding="10,6"
-                            DockPanel.Dock="Left"
-                            Text="{Binding ScopeValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <ui:Button
-                            Padding="14,6"
-                            Command="{Binding RefreshCommand}"
-                            Content="{Binding SelectorButtonText}"
-                            Icon="{ui:SymbolIcon Symbol=ArrowSync24}" />
-                    </DockPanel>
-                </StackPanel>
-
-                <StackPanel Margin="0,12,0,0" Visibility="{Binding HasOptionSelector, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <ui:TextBlock
-                        Margin="0,0,0,6"
-                        FontSize="12"
-                        Opacity="0.72"
-                        Text="{Binding SelectorLabel}" />
-                    <ComboBox
-                        MinWidth="260"
-                        DisplayMemberPath="DisplayName"
-                        ItemsSource="{Binding Options}"
-                        SelectedItem="{Binding SelectedOption}" />
-                </StackPanel>
-
-                <StackPanel Margin="0,12,0,0">
-                    <ui:TextBlock
-                        Margin="0,0,0,6"
-                        FontSize="12"
-                        Opacity="0.72"
-                        Text="{Binding SearchLabel}" />
-                    <TextBox
-                        MinWidth="260"
-                        Padding="10,6"
-                        Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -125,6 +140,10 @@
                                 <Border.Style>
                                     <Style BasedOn="{StaticResource ContextMenuItemCardStyle}" TargetType="Border">
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                <Setter Property="Margin" Value="0,0,0,4" />
+                                                <Setter Property="Padding" Value="8,7" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding HasDetectedChange}" Value="True">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                                                 <Setter Property="BorderThickness" Value="2" />
@@ -173,7 +192,20 @@
                                                         FontSize="15"
                                                         FontWeight="SemiBold"
                                                         Text="{Binding DisplayName}" />
-                                                    <Border Margin="8,0,0,0" Style="{StaticResource ContextMenuEnabledBadgeStyle}">
+                                                    <Border Margin="8,0,0,0">
+                                                        <Border.Style>
+                                                            <Style BasedOn="{StaticResource ContextMenuEnabledBadgeStyle}" TargetType="Border">
+                                                                <Style.Triggers>
+                                                                    <MultiDataTrigger>
+                                                                        <MultiDataTrigger.Conditions>
+                                                                            <Condition Binding="{Binding ShowToggle}" Value="True" />
+                                                                            <Condition Binding="{Binding CanToggle}" Value="True" />
+                                                                        </MultiDataTrigger.Conditions>
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </MultiDataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
                                                         <ui:TextBlock Style="{StaticResource ContextMenuEnabledBadgeTextStyle}" Text="{Binding StateLabel}" />
                                                     </Border>
                                                     <Border
@@ -254,13 +286,22 @@
                                                 FontFamily="Consolas"
                                                 FontSize="11"
                                                 Opacity="0.72"
-                                                Text="{Binding RegistryPath}" />
+                                                Text="{Binding InlineRegistryPath}"
+                                                TextWrapping="Wrap" />
+                                            <ui:TextBlock
+                                                Margin="0,6,0,0"
+                                                FontFamily="Consolas"
+                                                FontSize="11"
+                                                Opacity="0.72"
+                                                Text="{Binding InlineCommandText}"
+                                                TextWrapping="Wrap"
+                                                Visibility="{Binding ShowInlineCommandText, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                             <ui:TextBlock
                                                 Margin="0,8,0,0"
                                                 Opacity="0.78"
                                                 Text="{Binding Notes}"
                                                 TextWrapping="Wrap"
-                                                Visibility="{Binding ShowNotes, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                Visibility="{Binding ShowDetailedNotes, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </StackPanel>
                                         <ui:TextBlock
                                             Margin="0,6,0,0"
@@ -270,13 +311,14 @@
                                             Visibility="{Binding HasDetectedChange, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         <DockPanel Margin="0,6,0,0" Visibility="{Binding CanDismissAttention, Converter={StaticResource BooleanToVisibilityConverter}}">
                                             <ui:Button
-                                                Width="22"
-                                                Height="22"
+                                                Width="32"
+                                                Height="32"
                                                 Margin="0,0,6,0"
                                                 Padding="0"
                                                 Appearance="Transparent"
                                                 Command="{Binding DismissDetectedChangeCommand}"
                                                 DockPanel.Dock="Right"
+                                                AutomationProperties.Name="{Binding DismissAttentionText}"
                                                 Icon="{ui:SymbolIcon Symbol=Dismiss24}"
                                                 ToolTip="{Binding DismissAttentionText}"
                                                 Visibility="{Binding CanDismissAttention, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -307,17 +349,29 @@
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
                                                         <Setter Property="Orientation" Value="Horizontal" />
+                                                        <Setter Property="Margin" Value="0" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
                                         </StackPanel.Style>
-                                        <StackPanel Margin="0,0,0,8" Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                            <Setter Property="Margin" Value="0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
                                             <ui:Button
                                                 Width="36"
                                                 Height="36"
                                                 Margin="0,0,8,0"
                                                 Appearance="Secondary"
                                                 Command="{Binding ManageSubMenuItemsCommand}"
+                                                AutomationProperties.Name="{Binding ManageSubMenuItemsToolTip}"
                                                 Icon="{ui:SymbolIcon Symbol=Apps24}"
                                                 ToolTip="{Binding ManageSubMenuItemsToolTip}"
                                                 Visibility="{Binding CanManageSubMenuItems, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -326,7 +380,8 @@
                                                 CanToggle="{Binding CanToggle}"
                                                 IsBusy="{Binding IsToggleBusy}"
                                                 IsChecked="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                Label="{Binding ToggleLabel}"
+                                                AutomationProperties.Name="{Binding DisplayName}"
+                                                Label=""
                                                 Visibility="{Binding ShowToggle, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </StackPanel>
                                         <StackPanel Visibility="{Binding DataContext.IsDetailedView, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -349,16 +404,29 @@
                                                 IsEnabled="{Binding CanPrimaryAction}"
                                                 Visibility="{Binding IsDeleted, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </StackPanel>
-                                        <ui:DropDownButton
-                                            MinWidth="88"
-                                            Margin="0,8,0,0"
+                                        <ui:Button
+                                            Width="36"
+                                            Height="36"
+                                            Padding="0"
                                             VerticalAlignment="Center"
                                             Appearance="Secondary"
-                                            Content="{Binding MoreActionsText}"
+                                            AutomationProperties.Name="{Binding MoreActionsText}"
+                                            Click="MoreActionsButton_Click"
                                             Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}"
                                             Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            ToolTip="{Binding MoreActionsText}"
                                             Visibility="{Binding HasActionFlyout, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <ui:DropDownButton.Flyout>
+                                            <ui:Button.Style>
+                                                <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                                    <Setter Property="Margin" Value="0,8,0,0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsCompactView, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                            <Setter Property="Margin" Value="0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                            <ui:Button.ContextMenu>
                                                 <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
                                                     <MenuItem
                                                         Command="{Binding DeepAnalyzeMenuItemCommand}"
@@ -506,8 +574,8 @@
                                                             Visibility="{Binding HasClsidLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                                     </MenuItem>
                                                 </ContextMenu>
-                                            </ui:DropDownButton.Flyout>
-                                        </ui:DropDownButton>
+                                            </ui:Button.ContextMenu>
+                                        </ui:Button>
                                         <Grid Margin="0,8,0,0" Visibility="{Binding ShowPermanentDelete, Converter={StaticResource BooleanToVisibilityConverter}}">
                                             <Grid.Style>
                                                 <Style TargetType="Grid">

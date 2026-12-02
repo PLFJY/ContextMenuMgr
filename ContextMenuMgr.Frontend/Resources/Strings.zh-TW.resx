@@ -833,6 +833,7 @@
   <data name="InlineCommandTextFormat" xml:space="preserve">
     <value>命令：{0}</value>
   </data>
+  <data name="InlineRegistryPathFormat" xml:space="preserve"><value>登錄路徑：{0}</value></data>
   <data name="DeepAnalyzeMenuItemText" xml:space="preserve">
     <value>深入分析</value>
   </data>
@@ -1299,7 +1300,7 @@
     <value>功能表分析</value>
   </data>
   <data name="MenuAnalysisDescription" xml:space="preserve">
-    <value>分析檔案、資料夾或捷徑，並跳至相符的快顯功能表情境。</value>
+    <value>選擇檔案、資料夾或捷徑，尋找可能影響其快顯功能表的登錄位置，然後前往對應頁面管理這些功能表項目。</value>
   </data>
   <data name="AnalyzeFile" xml:space="preserve">
     <value>分析檔案</value>
@@ -1308,7 +1309,7 @@
     <value>分析資料夾</value>
   </data>
   <data name="JumpToScene" xml:space="preserve">
-    <value>跳至</value>
+    <value>查看功能表</value>
   </data>
   <data name="AnalysisResultAllFiles" xml:space="preserve">
     <value>所有檔案 (*)</value>
@@ -1407,10 +1408,16 @@
     <value>修復 WPS 文件圖示覆寫</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>還原 Office 本身的圖示，讓文件圖示隨預設開啟方式變化。關閉後還原啟用前的圖示設定，不修改預設開啟方式。</value>
+    <value>還原 Office 文件圖示，不修改預設開啟方式。</value>
+  </data>
+  <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
+    <value>關閉後還原啟用前的圖示設定。</value>
+  </data>
+  <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
+    <value>文件圖示修復說明</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>如果圖示尚未更新，可使用上方的「清理圖示快取」。</value>
+    <value>如果圖示尚未更新，請使用視窗頂部的「清理圖示快取」。</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
     <value>圖示設定已變更或修復尚未完成，已保留後續變更。</value>
@@ -1554,6 +1561,8 @@
   <data name="ApplicationGroupFilterActive" xml:space="preserve"><value>正在顯示所選應用程式的選單。</value></data>
   <data name="ClearApplicationGroupFilter" xml:space="preserve"><value>清除篩選</value></data>
   <data name="ApplicationGroupCountFormat" xml:space="preserve"><value>{0} 個項目</value></data>
+  <data name="ApplicationGroupExpand" xml:space="preserve"><value>展開群組</value></data>
+  <data name="ApplicationGroupCollapse" xml:space="preserve"><value>摺疊群組</value></data>
   <data name="ApplicationGroupDisableAll" xml:space="preserve"><value>全部停用</value></data>
   <data name="Back" xml:space="preserve"><value>返回</value></data>
   <data name="LoadingStatus" xml:space="preserve"><value>正在載入…</value></data>
@@ -1601,7 +1610,7 @@
   <data name="OpenWithMonitorConflict" xml:space="preserve"><value>保護需要審核：身分、可見性歸屬或修正次數存在衝突，已停止自動寫入。可停止保護以接受註冊，或檢查後停用並重新授權。</value></data>
   <data name="OpenWithMonitoringChanged" xml:space="preserve"><value>開啟方式註冊已變更，請前往待審核處理。</value></data>
   <data name="OpenWithMonitorMissing" xml:space="preserve"><value>受保護註冊不存在。規則仍保留，可在此停止保護。</value></data>
-  <data name="OpenWithMonitorNew" xml:space="preserve"><value>新註冊待審核，請前往待審批處理。</value></data>
+  <data name="OpenWithMonitorNew" xml:space="preserve"><value>新註冊待審核，請前往待審核處理。</value></data>
   <data name="OpenWithMonitorReapplied" xml:space="preserve"><value>已重新停用並驗證重新註冊或啟用的應用程式；未執行刪除。</value></data>
   <data name="OpenWithMonitorReRegistered" xml:space="preserve"><value>應用程式註冊再次出現；既有的刪除備份仍保留。</value></data>
   <data name="OpenWithMonitorUncertain" xml:space="preserve"><value>實際結果需要核實。在權威核對成功前暫停審核操作及自動重試。</value></data>
@@ -1661,20 +1670,20 @@
   <data name="OpenWithStaleReview" xml:space="preserve"><value>註冊內容或審核世代已改變，請重新整理並檢查目前註冊後再決定。</value></data>
   <data name="OpenWithVisibilityUnverified" xml:space="preserve"><value>可見性尚未核實</value></data>
   <data name="DebugOpenWithTitle" xml:space="preserve"><value>模擬開啟方式註冊</value></data>
-  <data name="DebugOpenWithHelp" xml:space="preserve"><value>請保持後端執行。建立前先核實監控基準；建立後最多等待兩分鐘，查詢真實待審批狀態，期間暫停清理。不安裝或執行軟體。</value></data>
+  <data name="DebugOpenWithHelp" xml:space="preserve"><value>請保持後端執行。建立前先核實監控基準；建立後最多等待兩分鐘，查詢真實待審核狀態，期間暫停清理。不安裝或執行軟體。</value></data>
   <data name="DebugOpenWithCreate" xml:space="preserve"><value>模擬新軟體註冊</value></data>
   <data name="DebugOpenWithCleanup" xml:space="preserve"><value>清理測試註冊</value></data>
-  <data name="DebugOpenWithCreated" xml:space="preserve"><value>註冊已建立並讀回驗證，正在等待進入待審批，請保留註冊：</value></data>
+  <data name="DebugOpenWithCreated" xml:space="preserve"><value>註冊已建立並讀回驗證，正在等待進入待審核，請保留註冊：</value></data>
   <data name="DebugOpenWithCleaned" xml:space="preserve"><value>已移除並核實 {0} 個測試註冊，監控穩定後會同步佇列。</value></data>
   <data name="DebugOpenWithFailed" xml:space="preserve"><value>操作失敗或未能核實。請檢查登錄與前端記錄，可能仍有未完成的測試註冊。</value></data>
   <data name="DebugOpenWithBaselineWaiting" xml:space="preserve"><value>尚未確認後端監控基準。請保持後端執行，稍後重試；更新程式後請重新啟動後端以載入最新建置。</value></data>
-  <data name="DebugOpenWithPendingConfirmed" xml:space="preserve"><value>已確認進入待審批。系統匣氣泡是否顯示仍由 Windows 決定：</value></data>
-  <data name="DebugOpenWithPendingUnverified" xml:space="preserve"><value>登錄項目已建立，但尚未確認進入待審批。請先保留註冊並檢查後端記錄，再決定是否繼續建立。</value></data>
+  <data name="DebugOpenWithPendingConfirmed" xml:space="preserve"><value>已確認進入待審核。系統匣氣泡是否顯示仍由 Windows 決定：</value></data>
+  <data name="DebugOpenWithPendingUnverified" xml:space="preserve"><value>登錄項目已建立，但尚未確認進入待審核。請先保留註冊並檢查後端記錄，再決定是否繼續建立。</value></data>
   <data name="OpenWithAllowRegistration" xml:space="preserve"><value>通過並放行</value></data>
-  <data name="OpenWithReviewPreserveDisabled" xml:space="preserve"><value>此註冊原已停用。確認時保留可見性資料，拒絕則保持停用；審批不會刪除既有或第三方停用值。</value></data>
+  <data name="OpenWithReviewPreserveDisabled" xml:space="preserve"><value>此註冊原已停用。確認時保留可見性資料，拒絕則保持停用；審核不會刪除既有或第三方停用值。</value></data>
   <data name="OpenWithMonitorIsolationFailed" xml:space="preserve"><value>隔離未成功，該註冊不會進入待審核。請檢查註冊與後端記錄；寫入結果不確定時僅進行核對。</value></data>
   <data name="OpenWithStopProtectionBeforeAllow" xml:space="preserve"><value>持續保護仍有獨立授權。請先檢查並停止該保護，再放行此隔離註冊。</value></data>
-  <data name="OpenWithReviewRequired" xml:space="preserve"><value>此註冊正在等待審核，請先至待審批處理，再啟用或授權持續保護。</value></data>
+  <data name="OpenWithReviewRequired" xml:space="preserve"><value>此註冊正在等待審核，請先至待審核處理，再啟用或授權持續保護。</value></data>
   <data name="AcknowledgementUncertain" xml:space="preserve"><value>無法確認是否已儲存此次確認，請重新整理以核對結果。</value></data>
   <data name="PurgeDeletedItems" xml:space="preserve"><value>清空已刪除項</value></data>
   <data name="PurgeDeletedItemsTooltip" xml:space="preserve"><value>永久清理本分類全部已刪除功能表項目及還原備份。</value></data>

@@ -166,7 +166,8 @@
                 Grid.Row="0"
                 Height="44"
                 Panel.ZIndex="100"
-                Background="Transparent">
+                Background="Transparent"
+                SizeChanged="TitleBarLayout_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -186,20 +187,23 @@
                     Source="/Assets/AppIcon.ico" />
 
                 <TextBlock
+                    x:Name="WindowTitleText"
                     Grid.Column="1"
+                    Margin="0,0,8,0"
                     VerticalAlignment="Center"
                     FontSize="13"
                     FontWeight="SemiBold"
                     Text="{Binding WindowTitle}"
-                    TextTrimming="CharacterEllipsis" />
+                    TextTrimming="CharacterEllipsis"
+                    SizeChanged="TitleBarLayout_SizeChanged" />
 
                 <ui:AutoSuggestBox
                     x:Name="GlobalSearchBox"
                     Grid.Column="2"
-                    Width="420"
+                    MinWidth="150"
                     MaxWidth="520"
-                    Margin="0,10,0,0"
-                    HorizontalAlignment="Center"
+                    Margin="0,10,8,0"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True"
                     ClearButtonEnabled="True"
@@ -219,10 +223,12 @@
                 <StackPanel
                     x:Name="HeaderActions"
                     Grid.Column="3"
-                    Margin="0,10,8,0"
+                    Margin="0,10,0,0"
                     VerticalAlignment="Center"
-                    Orientation="Horizontal">
+                    Orientation="Horizontal"
+                    SizeChanged="TitleBarLayout_SizeChanged">
                     <ui:Button
+                        x:Name="RestartExplorerButton"
                         Height="32"
                         MinWidth="108"
                         Margin="0,0,8,0"
@@ -234,6 +240,7 @@
                         Icon="{ui:SymbolIcon Symbol=ArrowCounterclockwise24}"
                         Visibility="{Binding NeedsExplorerRestart, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <ui:Button
+                        x:Name="RefreshIconCacheButton"
                         Height="32"
                         MinWidth="108"
                         Margin="0,0,8,0"
@@ -245,15 +252,19 @@
                         Icon="{ui:SymbolIcon Symbol=ArrowSync24}"
                         Visibility="{Binding NeedsIconCacheRefresh, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <ui:Button
+                        x:Name="RefreshButton"
                         Height="32"
+                        Margin="0,0,8,0"
                         MinWidth="92"
                         Padding="14,6"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Appearance="Secondary"
                         AutomationProperties.Name="{Binding RefreshText}"
+                        ToolTip="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}">
                         <StackPanel Orientation="Horizontal">
                             <Grid
+                                x:Name="RefreshIndicator"
                                 Width="16"
                                 Height="16"
                                 Margin="0,0,8,0">
@@ -267,12 +278,12 @@
                                     IsIndeterminate="True"
                                     Visibility="{Binding ListActivity.IsScanning, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             </Grid>
-                            <TextBlock VerticalAlignment="Center" Text="{Binding RefreshText}" />
+                            <TextBlock x:Name="RefreshButtonText" VerticalAlignment="Center" Text="{Binding RefreshText}" />
                         </StackPanel>
                     </ui:Button>
                 </StackPanel>
 
-                <StackPanel Grid.Column="4" Orientation="Horizontal">
+                <StackPanel x:Name="CaptionControls" Grid.Column="4" Orientation="Horizontal" SizeChanged="TitleBarLayout_SizeChanged">
                     <ui:Button
                         Click="MinimizeButton_Click"
                         Icon="{ui:SymbolIcon Symbol=Subtract24}"

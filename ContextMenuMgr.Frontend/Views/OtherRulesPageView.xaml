@@ -11,36 +11,11 @@
     modernScroll:ModernScroll.Ownership="Self"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}">
     <Page.Resources>
-        <Style
-            x:Key="OtherRulesLeftPanelStyle"
-            BasedOn="{StaticResource CardBorderStyle}"
-            TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-        </Style>
-
-        <Style
-            x:Key="OtherRulesRightPanelStyle"
-            BasedOn="{StaticResource CardBorderStyle}"
-            TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource LayerFillColorAltBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorSecondaryBrush}" />
-        </Style>
-
-        <Style x:Key="OtherRulesScrollViewportStyle" TargetType="Border">
-            <Setter Property="Margin" Value="12,0,12,12" />
-            <Setter Property="Padding" Value="8" />
-            <Setter Property="Background" Value="{DynamicResource ControlFillColorQuarternaryBrush}" />
-            <Setter Property="CornerRadius" Value="10" />
-        </Style>
-
         <Style x:Key="OtherRulesItemCardStyle" TargetType="Border">
-            <Setter Property="Margin" Value="0,0,0,10" />
-            <Setter Property="Padding" Value="14" />
-            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorSecondaryBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
         </Style>
     </Page.Resources>
 
@@ -58,21 +33,20 @@
                     </StackPanel>
                 </TabItem.Header>
 
-                <Grid Margin="12">
+                <Grid x:Name="EnhanceLayoutGrid" Margin="12" SizeChanged="GroupLayout_SizeChanged">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300" />
-                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition x:Name="EnhanceNavigationColumn" Width="180" />
+                        <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Style="{StaticResource OtherRulesLeftPanelStyle}">
-                        <Grid>
+                    <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <StackPanel Margin="16,14,16,8">
+                            <StackPanel Margin="8,8,8,8">
                                 <ui:TextBlock
                                     FontSize="15"
                                     FontWeight="SemiBold"
@@ -100,7 +74,7 @@
                                                 Margin="0,1,10,0"
                                                 VerticalAlignment="Top"
                                                 Symbol="Star24" />
-                                            <StackPanel Grid.Column="1">
+                                                    <StackPanel Grid.Column="1">
                                                 <ui:TextBlock
                                                     FontSize="15"
                                                     FontWeight="SemiBold"
@@ -110,15 +84,17 @@
                                                     Margin="0,6,0,0"
                                                     FontSize="11"
                                                     Opacity="0.68"
-                                                    Text="{Binding RegistryPath}"
-                                                    TextTrimming="CharacterEllipsis" />
+                                                    Text="{Binding NavigationSubtitle}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    ToolTip="{Binding NavigationSubtitle}"
+                                                    Visibility="{Binding NavigationSubtitle, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </modernNavigation:ModernNavigationSelector.ItemTemplate>
                             </modernNavigation:ModernNavigationSelector>
                         </Grid>
-                    </Border>
+                    <Border Grid.Column="1" Width="1" Margin="0,12" Background="{DynamicResource ControlStrokeColorSecondaryBrush}" />
 
                     <Grid Grid.Column="2">
                         <Grid.Style>
@@ -132,14 +108,13 @@
                             </Style>
                         </Grid.Style>
 
-                        <Border Style="{StaticResource OtherRulesRightPanelStyle}">
-                            <Grid>
+                        <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
 
-                                <StackPanel Margin="16,14,16,8">
+                                <StackPanel Margin="12,8,12,8">
                                     <ui:TextBlock
                                         FontSize="22"
                                         FontWeight="SemiBold"
@@ -152,8 +127,7 @@
                                 </StackPanel>
 
                                 <!--  ItemsControl has no built-in ScrollViewer, so the right panel owns its scrolling.  -->
-                                <Border Grid.Row="1" Style="{StaticResource OtherRulesScrollViewportStyle}">
-                                    <modernScroll:ModernScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <modernScroll:ModernScrollViewer Grid.Row="1" Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl
                                             Background="Transparent"
                                             BorderThickness="0"
@@ -198,17 +172,11 @@
                                                                     </StackPanel>
                                                                 </StackPanel>
 
-                                                                <WrapPanel Margin="0,10,0,0">
-                                                                    <Border
-                                                                        Padding="8,2"
-                                                                        Background="{DynamicResource AccentFillColorSecondaryBrush}"
-                                                                        CornerRadius="4">
-                                                                        <ui:TextBlock
-                                                                            FontSize="11"
-                                                                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
-                                                                            Text="{Binding Kind}" />
-                                                                    </Border>
-                                                                </WrapPanel>
+                                                                <ui:TextBlock
+                                                                    Margin="0,6,0,0"
+                                                                    FontSize="11"
+                                                                    Opacity="0.68"
+                                                                    Text="{Binding Kind}" />
 
                                                                 <ui:TextBlock
                                                                     Margin="0,10,0,0"
@@ -225,16 +193,15 @@
                                                                 CanToggle="{Binding CanToggle}"
                                                                 IsBusy="{Binding IsBusy}"
                                                                 IsChecked="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                Label="{Binding ToggleLabel}" />
+                                                                AutomationProperties.Name="{Binding DisplayName}"
+                                                                Label="" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </modernScroll:ModernScrollViewer>
-                                </Border>
-                            </Grid>
-                        </Border>
+                                </modernScroll:ModernScrollViewer>
+                        </Grid>
                     </Grid>
 
                     <ui:TextBlock
@@ -265,21 +232,20 @@
                     </StackPanel>
                 </TabItem.Header>
 
-                <Grid Margin="12">
+                <Grid x:Name="DetailedEditLayoutGrid" Margin="12" SizeChanged="GroupLayout_SizeChanged">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="300" />
-                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition x:Name="DetailedEditNavigationColumn" Width="180" />
+                        <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Style="{StaticResource OtherRulesLeftPanelStyle}">
-                        <Grid>
+                    <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <StackPanel Margin="16,14,16,8">
+                            <StackPanel Margin="8,8,8,8">
                                 <ui:TextBlock
                                     FontSize="15"
                                     FontWeight="SemiBold"
@@ -312,23 +278,18 @@
                                                     Margin="0,6,0,0"
                                                     FontSize="11"
                                                     Opacity="0.68"
-                                                    Text="{Binding RegistryPath}"
+                                                    Text="{Binding NavigationSubtitle}"
+                                                    ToolTip="{Binding NavigationSubtitle}"
                                                     TextTrimming="CharacterEllipsis"
-                                                    Visibility="{Binding RegistryPath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
-                                                <ui:TextBlock
-                                                    Margin="0,6,0,0"
-                                                    FontSize="11"
-                                                    Opacity="0.68"
-                                                    Text="{Binding FilePath}"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    Visibility="{Binding FilePath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
+                                                    Visibility="{Binding NavigationSubtitle, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </modernNavigation:ModernNavigationSelector.ItemTemplate>
                             </modernNavigation:ModernNavigationSelector>
-                        </Grid>
-                    </Border>
+                    </Grid>
+
+                    <Border Grid.Column="1" Width="1" Margin="0,12" Background="{DynamicResource ControlStrokeColorSecondaryBrush}" />
 
                     <Grid Grid.Column="2">
                         <Grid.Style>
@@ -342,14 +303,13 @@
                             </Style>
                         </Grid.Style>
 
-                        <Border Style="{StaticResource OtherRulesRightPanelStyle}">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
 
-                                <StackPanel Margin="16,14,16,8">
+                                <StackPanel Margin="12,8,12,8">
                                     <ui:TextBlock
                                         FontSize="22"
                                         FontWeight="SemiBold"
@@ -369,8 +329,7 @@
                                 </StackPanel>
 
                                 <!--  ItemsControl has no built-in ScrollViewer, so the right panel owns its scrolling.  -->
-                                <Border Grid.Row="1" Style="{StaticResource OtherRulesScrollViewportStyle}">
-                                    <modernScroll:ModernScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <modernScroll:ModernScrollViewer Grid.Row="1" Margin="0,8,0,0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl
                                             Background="Transparent"
                                             BorderThickness="0"
@@ -379,10 +338,27 @@
                                                 <DataTemplate DataType="{x:Type viewModels:DetailedEditRuleViewModel}">
                                                     <Border Style="{StaticResource OtherRulesItemCardStyle}">
                                                         <StackPanel>
-                                                            <ui:TextBlock
-                                                                FontSize="15"
-                                                                FontWeight="SemiBold"
-                                                                Text="{Binding DisplayName}" />
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <ui:TextBlock
+                                                                    FontSize="15"
+                                                                    FontWeight="SemiBold"
+                                                                    Text="{Binding DisplayName}"
+                                                                    TextWrapping="Wrap" />
+                                                                <controls:AsyncToggleSwitch
+                                                                    Grid.Column="1"
+                                                                    Margin="8,0,0,0"
+                                                                    VerticalAlignment="Center"
+                                                                    CanToggle="{Binding CanToggle}"
+                                                                    IsBusy="{Binding IsBusy}"
+                                                                    IsChecked="{Binding BoolValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                    AutomationProperties.Name="{Binding DisplayName}"
+                                                                    Label=""
+                                                                    Visibility="{Binding IsBooleanRule, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            </Grid>
                                                             <ui:TextBlock
                                                                 Margin="0,6,0,0"
                                                                 Opacity="0.72"
@@ -402,51 +378,48 @@
                                                                     Text="{Binding RestartExplorerHint}" />
                                                             </Border>
 
-                                                            <controls:AsyncToggleSwitch
-                                                                Margin="0,12,0,0"
-                                                                HorizontalAlignment="Left"
-                                                                CanToggle="{Binding CanToggle}"
-                                                                IsBusy="{Binding IsBusy}"
-                                                                IsChecked="{Binding BoolValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                Label="{Binding ToggleLabel}"
-                                                                Visibility="{Binding IsBooleanRule, Converter={StaticResource BooleanToVisibilityConverter}}" />
-
-                                                            <DockPanel Margin="0,12,0,0" Visibility="{Binding IsNumberRule, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                            <Grid Margin="0,12,0,0" Visibility="{Binding IsNumberRule, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
                                                                 <TextBox
-                                                                    MinWidth="140"
                                                                     Margin="0,0,8,0"
                                                                     Padding="10,6"
-                                                                    DockPanel.Dock="Left"
+                                                                    HorizontalAlignment="Stretch"
                                                                     Text="{Binding NumberText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                                                 <ui:Button
+                                                                    Grid.Column="1"
                                                                     Padding="14,6"
                                                                     Command="{Binding ApplyCommand}"
                                                                     Content="{Binding ApplyText}"
                                                                     Icon="{ui:SymbolIcon Symbol=Checkmark24}" />
-                                                            </DockPanel>
+                                                            </Grid>
 
-                                                            <DockPanel Margin="0,12,0,0" Visibility="{Binding IsStringRule, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                            <Grid Margin="0,12,0,0" Visibility="{Binding IsStringRule, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
                                                                 <TextBox
-                                                                    MinWidth="260"
                                                                     Margin="0,0,8,0"
                                                                     Padding="10,6"
-                                                                    DockPanel.Dock="Left"
+                                                                    HorizontalAlignment="Stretch"
                                                                     Text="{Binding StringValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                                                 <ui:Button
+                                                                    Grid.Column="1"
                                                                     Padding="14,6"
                                                                     Command="{Binding ApplyCommand}"
                                                                     Content="{Binding ApplyText}"
                                                                     Icon="{ui:SymbolIcon Symbol=Checkmark24}" />
-                                                            </DockPanel>
+                                                            </Grid>
                                                         </StackPanel>
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </modernScroll:ModernScrollViewer>
-                                </Border>
                             </Grid>
-                        </Border>
                     </Grid>
 
                     <ui:TextBlock

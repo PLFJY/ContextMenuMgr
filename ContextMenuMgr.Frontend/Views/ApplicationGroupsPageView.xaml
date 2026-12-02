@@ -13,11 +13,12 @@
     <Page.Resources>
         <DataTemplate DataType="{x:Type viewModels:ApplicationGroupViewModel}">
             <Border
-                Margin="0,0,0,12"
-                Padding="16"
+                Margin="0,0,0,8"
+                Padding="12"
                 Style="{StaticResource CardBorderStyle}">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
@@ -27,7 +28,7 @@
                     </Grid.RowDefinitions>
                     <WrapPanel
                         Grid.Row="1"
-                        Grid.Column="1"
+                        Grid.Column="2"
                         Margin="0,8,0,0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
@@ -76,9 +77,27 @@
                             IsIndeterminate="True"
                             Visibility="{Binding IsExecuting, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </WrapPanel>
+                    <ui:Button
+                        Grid.Row="0"
+                        Width="36"
+                        Height="36"
+                        Appearance="Transparent"
+                        AutomationProperties.Name="{Binding ExpansionActionText}"
+                        Command="{Binding ToggleExpansionCommand}"
+                        ToolTip="{Binding ExpansionActionText}">
+                        <Grid>
+                            <ui:SymbolIcon
+                                Symbol="ChevronRight24"
+                                Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                            <ui:SymbolIcon
+                                Symbol="ChevronDown24"
+                                Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        </Grid>
+                    </ui:Button>
                     <CheckBox
+                        Grid.Column="1"
                         Grid.RowSpan="2"
-                        Margin="2,4,12,0"
+                        Margin="6,4,12,0"
                         VerticalAlignment="Top"
                         AutomationProperties.Name="{Binding SelectAllText}"
                         Command="{Binding ToggleSelectionCommand}"
@@ -86,7 +105,7 @@
                         IsEnabled="{Binding DataContext.IsBulkIdle, RelativeSource={RelativeSource AncestorType=Page}}"
                         IsThreeState="True"
                         ToolTip="{Binding SelectAllText}" />
-                    <StackPanel Grid.Column="1">
+                    <StackPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Center">
                         <ui:TextBlock
                             FontSize="16"
                             FontWeight="SemiBold"
@@ -101,7 +120,7 @@
             </Border>
         </DataTemplate>
         <DataTemplate DataType="{x:Type viewModels:ContextMenuItemViewModel}">
-            <Grid Margin="16,0,16,8">
+            <Grid Margin="16,0,16,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -115,7 +134,9 @@
                 <Border
                     Grid.Column="1"
                     IsEnabled="{Binding DataContext.IsBulkIdle, RelativeSource={RelativeSource AncestorType=Page}}"
-                    Style="{StaticResource ContextMenuItemCardStyle}"
+                    Padding="8,6"
+                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="6"
                     Tag="{Binding Id}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -145,7 +166,20 @@
                                             FontSize="15"
                                             FontWeight="SemiBold"
                                             Text="{Binding DisplayName}" />
-                                        <Border Margin="8,0,0,0" Style="{StaticResource ContextMenuEnabledBadgeStyle}">
+                                        <Border Margin="8,0,0,0">
+                                            <Border.Style>
+                                                <Style BasedOn="{StaticResource ContextMenuEnabledBadgeStyle}" TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding ShowToggle}" Value="True" />
+                                                                <Condition Binding="{Binding CanToggle}" Value="True" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
                                             <ui:TextBlock Style="{StaticResource ContextMenuEnabledBadgeTextStyle}" Text="{Binding StateLabel}" />
                                         </Border>
                                         <ui:Button
@@ -174,7 +208,7 @@
                                 FontFamily="Consolas"
                                 FontSize="11"
                                 Opacity="0.72"
-                                Text="{Binding RegistryPath}"
+                                Text="{Binding InlineRegistryPath}"
                                 TextWrapping="Wrap" />
                             <ui:TextBlock
                                 Margin="0,6,0,0"
@@ -208,6 +242,7 @@
                                     Margin="0,0,8,0"
                                     Appearance="Secondary"
                                     Command="{Binding ManageSubMenuItemsCommand}"
+                                    AutomationProperties.Name="{Binding ManageSubMenuItemsToolTip}"
                                     Icon="{ui:SymbolIcon Symbol=Apps24}"
                                     ToolTip="{Binding ManageSubMenuItemsToolTip}"
                                     Visibility="{Binding CanManageSubMenuItems, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -215,7 +250,8 @@
                                     CanToggle="{Binding CanToggle}"
                                     IsBusy="{Binding IsToggleBusy}"
                                     IsChecked="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    Label="{Binding ToggleLabel}"
+                                    AutomationProperties.Name="{Binding DisplayName}"
+                                    Label=""
                                     Visibility="{Binding ShowToggle, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             </StackPanel>
                             <ui:Button
@@ -249,13 +285,17 @@
                                 Icon="{ui:SymbolIcon Symbol=DeleteDismiss24}"
                                 IsEnabled="{Binding CanPrimaryAction}"
                                 Visibility="{Binding IsDeleted, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <ui:DropDownButton
-                                MinWidth="88"
+                            <ui:Button
+                                Width="36"
+                                Height="36"
+                                Padding="0"
                                 Appearance="Secondary"
-                                Content="{Binding MoreActionsText}"
+                                AutomationProperties.Name="{Binding MoreActionsText}"
+                                Click="MoreActionsButton_Click"
                                 Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}"
+                                ToolTip="{Binding MoreActionsText}"
                                 Visibility="{Binding HasActionFlyout, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <ui:DropDownButton.Flyout>
+                                <ui:Button.ContextMenu>
                                     <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                         <MenuItem
                                             behaviors:ClickOpenSubmenuBehavior.IsEnabled="True"
@@ -338,8 +378,8 @@
                                                 Visibility="{Binding HasClsidLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </MenuItem>
                                     </ContextMenu>
-                                </ui:DropDownButton.Flyout>
-                            </ui:DropDownButton>
+                                </ui:Button.ContextMenu>
+                            </ui:Button>
                         </StackPanel>
                     </Grid>
                 </Border>

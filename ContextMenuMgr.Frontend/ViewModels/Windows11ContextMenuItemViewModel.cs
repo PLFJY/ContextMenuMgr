@@ -71,7 +71,7 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
     public bool IsProtected => Definitions.Any(definition => definition.IsProtected);
     public bool IsMachineBlocked => Definitions.Any(definition => definition.IsMachineBlocked);
     public bool IsPartiallyEnabled => Definitions.Any(definition => definition.IsEnabled) && !Definitions.All(definition => definition.IsEnabled);
-    public string ContextTypesText => string.Join(" · ", Definitions.SelectMany(definition => definition.ContextTypes)
+    public string ContextTypesText => string.Join(", ", Definitions.SelectMany(definition => definition.ContextTypes)
         .Select(LocalizeContextType).Distinct());
     public ImageSource? LogoSource => _logoTask.IsCompletedSuccessfully ? _logoTask.Result : null;
     public bool HasLogo => LogoSource is not null;

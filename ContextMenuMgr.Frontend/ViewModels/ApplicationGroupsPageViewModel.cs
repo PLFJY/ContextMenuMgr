@@ -562,6 +562,16 @@ public partial class ApplicationGroupViewModel : ObservableObject
     public string Identity { get; }
     public ObservableCollection<ContextMenuItemViewModel> Items { get; }
     public IReadOnlyList<ContextMenuItemViewModel> AllItems { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExpansionActionText))]
+    public partial bool IsExpanded { get; set; } = true;
+
+    public string ExpansionActionText => _localization.Translate(IsExpanded ? "ApplicationGroupCollapse" : "ApplicationGroupExpand");
+
+    [RelayCommand]
+    private void ToggleExpansion() => IsExpanded = !IsExpanded;
+
     public void UpdateItems(IReadOnlyList<ContextMenuItemViewModel> items, IReadOnlyList<ContextMenuItemViewModel> allItems)
     {
         AllItems = allItems;
@@ -612,6 +622,7 @@ public partial class ApplicationGroupViewModel : ObservableObject
         OnPropertyChanged(nameof(RestoreText));
         OnPropertyChanged(nameof(PermanentDeleteText));
         OnPropertyChanged(nameof(SelectAllText));
+        OnPropertyChanged(nameof(ExpansionActionText));
         OnPropertyChanged(nameof(SelectedCount));
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(HasLiveSelection));

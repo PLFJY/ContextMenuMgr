@@ -70,6 +70,32 @@
 
         <modernScroll:ModernScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="16">
+                <Border Margin="0,0,0,14" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                        <TextBlock FontSize="16" FontWeight="SemiBold" Text="传统菜单项状态预览" />
+                        <TextBlock Margin="0,6,0,8" TextWrapping="Wrap" Text="选择状态并观察实际菜单卡片。预览项不会写入注册表，卡片操作不可点击。" />
+                        <ComboBox x:Name="MenuStateSelector" SelectionChanged="OnMenuStateChanged" SelectedIndex="0">
+                            <ComboBoxItem Content="已启用" />
+                            <ComboBoxItem Content="已禁用" />
+                            <ComboBoxItem Content="已删除（有备份）" />
+                            <ComboBoxItem Content="注册表项不存在" />
+                            <ComboBoxItem Content="待审核" />
+                            <ComboBoxItem Content="检测到新增" />
+                            <ComboBoxItem Content="检测到修改" />
+                            <ComboBoxItem Content="检测到移除" />
+                            <ComboBoxItem Content="检测到重新出现" />
+                            <ComboBoxItem Content="一致性问题" />
+                            <ComboBoxItem Content="后端不可用" />
+                            <ComboBoxItem Content="开关结果待核实" />
+                            <ComboBoxItem Content="删除结果待核实" />
+                        </ComboBox>
+                        <WrapPanel Margin="0,8,0,0">
+                            <RadioButton Content="详细视图" GroupName="DebugMenuMode" IsChecked="True" Checked="OnMenuModeChanged" />
+                            <RadioButton Margin="12,0,0,0" Content="紧凑视图" GroupName="DebugMenuMode" Checked="OnMenuModeChanged" />
+                        </WrapPanel>
+                        <Frame x:Name="MenuStatePreviewFrame" Height="260" Margin="0,8,0,0" NavigationUIVisibility="Hidden" />
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel>
                         <TextBlock

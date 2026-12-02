@@ -2,7 +2,9 @@
     x:Class="ContextMenuMgr.Frontend.Views.FileTypeMenuAnalysisPageView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modernScroll="clr-namespace:ContextMenuMgr.Frontend.Controls.Modern.Scrolling"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    modernScroll:ModernScroll.Ownership="Self"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}">
     <Grid Margin="12,20,12,12">
         <Grid.RowDefinitions>
@@ -33,46 +35,45 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-        <ItemsControl
+        <modernScroll:ModernScrollViewer
             Grid.Row="1"
             Margin="0,12,0,0"
-            Background="Transparent"
-            BorderThickness="0"
-            ItemsSource="{Binding AnalysisResults}"
-            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-            ScrollViewer.VerticalScrollBarVisibility="Auto">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border
-                        Margin="0,0,0,10"
-                        Padding="12"
-                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
-                        BorderBrush="{DynamicResource CardStrokeColorSecondaryBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                        <DockPanel>
-                            <ui:Button
-                                Padding="12,5"
-                                Command="{Binding DataContext.ApplyAnalysisResultCommand, RelativeSource={RelativeSource AncestorType=Page}}"
-                                CommandParameter="{Binding}"
-                                Content="{Binding DataContext.JumpText, RelativeSource={RelativeSource AncestorType=Page}}"
-                                DockPanel.Dock="Right"
-                                Icon="{ui:SymbolIcon Symbol=ArrowRight24}" />
-                            <StackPanel>
-                                <ui:TextBlock
-                                    FontSize="15"
-                                    FontWeight="SemiBold"
-                                    Text="{Binding DisplayName}" />
-                                <ui:TextBlock
-                                    Margin="0,6,0,0"
-                                    Opacity="0.72"
-                                    Text="{Binding Reason}"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <ItemsControl Background="Transparent" ItemsSource="{Binding AnalysisResults}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorSecondaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <DockPanel>
+                                <ui:Button
+                                    Padding="12,5"
+                                    Command="{Binding DataContext.ApplyAnalysisResultCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    CommandParameter="{Binding}"
+                                    Content="{Binding DataContext.JumpText, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    DockPanel.Dock="Right"
+                                    Icon="{ui:SymbolIcon Symbol=ArrowRight24}" />
+                                <StackPanel>
+                                    <ui:TextBlock
+                                        FontSize="15"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding DisplayName}" />
+                                    <ui:TextBlock
+                                        Margin="0,6,0,0"
+                                        Opacity="0.72"
+                                        Text="{Binding Reason}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </modernScroll:ModernScrollViewer>
     </Grid>
 </Page>

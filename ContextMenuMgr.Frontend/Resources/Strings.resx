@@ -833,6 +833,7 @@ Continue anyway? (Not recommended)</value>
   <data name="InlineCommandTextFormat" xml:space="preserve">
     <value>Command: {0}</value>
   </data>
+  <data name="InlineRegistryPathFormat" xml:space="preserve"><value>Registry path: {0}</value></data>
   <data name="DeepAnalyzeMenuItemText" xml:space="preserve">
     <value>Deep analysis</value>
   </data>
@@ -1299,7 +1300,7 @@ Continue anyway? (Not recommended)</value>
     <value>Menu Analysis</value>
   </data>
   <data name="MenuAnalysisDescription" xml:space="preserve">
-    <value>Analyze a file, folder, or shortcut and jump to the matching context menu scene.</value>
+    <value>Choose a file, folder, or shortcut to find registry locations that may affect its context menu, then open the matching page to manage those entries.</value>
   </data>
   <data name="AnalyzeFile" xml:space="preserve">
     <value>Analyze File</value>
@@ -1308,7 +1309,7 @@ Continue anyway? (Not recommended)</value>
     <value>Analyze Folder</value>
   </data>
   <data name="JumpToScene" xml:space="preserve">
-    <value>Jump</value>
+    <value>View menu</value>
   </data>
   <data name="AnalysisResultAllFiles" xml:space="preserve">
     <value>All files (*)</value>
@@ -1407,10 +1408,16 @@ Continue anyway? (Not recommended)</value>
     <value>Repair WPS document icon overrides</value>
   </data>
   <data name="DocumentIconRepairDescription" xml:space="preserve">
-    <value>Restores Office icons so document icons follow the default app. Turning this off restores the previous icon settings. Default apps are not changed.</value>
+    <value>Restore Office document icons without changing default apps.</value>
+  </data>
+  <data name="DocumentIconRepairRestoreDescription" xml:space="preserve">
+    <value>Turning this off restores the icon settings from before repair.</value>
+  </data>
+  <data name="DocumentIconRepairInfoLabel" xml:space="preserve">
+    <value>About document icon repair</value>
   </data>
   <data name="DocumentIconRepairChangedHint" xml:space="preserve">
-    <value>If icons have not refreshed, use Clear icon cache above.</value>
+    <value>If icons have not refreshed, use Clear icon cache in the window title bar.</value>
   </data>
   <data name="DocumentIconRepairNotApplied" xml:space="preserve">
     <value>The icon settings changed or repair was interrupted. Newer settings have been preserved.</value>
@@ -1554,6 +1561,8 @@ Continue anyway? (Not recommended)</value>
   <data name="ApplicationGroupFilterActive" xml:space="preserve"><value>Showing menus for the selected app.</value></data>
   <data name="ClearApplicationGroupFilter" xml:space="preserve"><value>Clear filter</value></data>
   <data name="ApplicationGroupCountFormat" xml:space="preserve"><value>{0} entries</value></data>
+  <data name="ApplicationGroupExpand" xml:space="preserve"><value>Expand group</value></data>
+  <data name="ApplicationGroupCollapse" xml:space="preserve"><value>Collapse group</value></data>
   <data name="ApplicationGroupDisableAll" xml:space="preserve"><value>Disable all</value></data>
   <data name="Back" xml:space="preserve"><value>Back</value></data>
   <data name="LoadingStatus" xml:space="preserve"><value>Loading…</value></data>

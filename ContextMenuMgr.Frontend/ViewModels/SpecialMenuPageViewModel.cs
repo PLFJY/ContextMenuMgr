@@ -58,6 +58,10 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
         ? "DocumentIconRepairUncertain" : !_documentIconRepairSupported ? "DocumentIconRepairServiceUpdateRequired"
         : HasDocumentIconRepairIssue ? "DocumentIconRepairNotApplied" : "");
 
+    public string DocumentIconRepairInfoLabel => _localization.Translate("DocumentIconRepairInfoLabel");
+
+    public string DocumentIconRepairRestoreDescription => _localization.Translate("DocumentIconRepairRestoreDescription");
+
     public string DocumentIconRepairRestoreHint => _documentIconRepairSupported && !IsDocumentIconRepairBusy
         && IsDocumentIconRepairEnabled && !_canRestoreDocumentIcons
         ? _localization.Translate("DocumentIconRepairNoBackupHint") : string.Empty;
@@ -126,6 +130,8 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
         DocumentIconRepairLabel = _localization.Translate("DocumentIconRepair");
         DocumentIconRepairDescription = _localization.Translate("DocumentIconRepairDescription");
         DocumentIconRepairChangedHint = _localization.Translate("DocumentIconRepairChangedHint");
+        OnPropertyChanged(nameof(DocumentIconRepairInfoLabel));
+        OnPropertyChanged(nameof(DocumentIconRepairRestoreDescription));
         OnPropertyChanged(nameof(DocumentIconRepairStatusText));
         DropEffectOptions = (DefaultDropEffect[])
         [

@@ -40,7 +40,7 @@ runtime 清理在 Restart Manager 之后、首个 Files BeforeInstall/替换之�
 
 清理**不是事务**。文件阶段前取消/准备失败可尝试恢复原服务；进入文件阶段后即使 BeforeInstall 抛错也可能被 Inno 忽略，不能假定 payload 未改，不启动未核实服务。验证不完 Complete=0、GetCustomSetupExitCode 返回 1，完成页提示 Installation incomplete、禁止启动项。Inno 引擎自己的 Installation process succeeded 不是部署校验成功。
 
-中断/部分删除后保 /LOG 与物理清单，用原架构 SC 重装恢复再重试，必要时检查服务是否仍停止；不盲删未知 DLL。未运行旧 uninstaller，不改变原 uninstall log append/快捷方式；显式卸载原有数据删除选择保留。
+中断/部分删除后保 /LOG 与物理清单，用原架构 SC 重装恢复再重试，必要时检查服务是否仍停止；不盲删未知 DLL。未运行旧 uninstaller，不改变原 uninstall log append/快捷方式。交互卸载按当前安装语言询问是否删除 LocalAppData 与 CommonAppData 下原有的 `ContextMenuMgr` 数据目录，默认选择“否”；静默卸载跳过询问并保留数据。用户确认删除后分别检查两个 `DelTree` 结果，未完整清理时写卸载日志并显示本地化提示，不扩大目录范围或修改 ACL。
 
 ## 验证
 

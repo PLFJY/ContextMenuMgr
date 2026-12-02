@@ -276,6 +276,20 @@ public sealed class FrontendSettingsService
     }
 
     /// <summary>
+    /// Updates the Windows 11 context-menu list presentation mode.
+    /// </summary>
+    public void UpdateWindows11ContextMenuListViewMode(ContextMenuListViewMode viewMode)
+    {
+        if (Current.Windows11ContextMenuListViewMode == viewMode)
+        {
+            return;
+        }
+
+        Current.Windows11ContextMenuListViewMode = viewMode;
+        Save();
+    }
+
+    /// <summary>
     /// Updates open More Regedit.
     /// </summary>
     public void UpdateOpenMoreRegedit(bool openMoreRegedit)

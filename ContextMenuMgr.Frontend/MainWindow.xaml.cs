@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ContextMenuMgr.Frontend.Services;
 using ContextMenuMgr.Frontend.ViewModels;
 using ContextMenuMgr.Frontend.Views;
@@ -24,6 +25,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private DebugToolsWindow? _debugToolsWindow;
 #endif
     private Type? _pendingPageType;
+    private bool _isCompactTitleBar;
+    private bool _titleBarLayoutUpdateQueued;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class.
@@ -251,9 +254,99 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        QueueTitleBarLayoutUpdate();
         var targetPageType = _pendingPageType ?? typeof(FileContextMenuPage);
         RootNavigation.Navigate(targetPageType);
         _updateCheckService.StartInitialCheck();
+    }
+
+    private void TitleBarLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        QueueTitleBarLayoutUpdate();
+    }
+
+    private void QueueTitleBarLayoutUpdate()
+    {
+        if (_titleBarLayoutUpdateQueued || !IsLoaded)
+        {
+            return;
+        }
+
+        _titleBarLayoutUpdateQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _titleBarLayoutUpdateQueued = false;
+            UpdateTitleBarLayout();
+        }));
+    }
+
+    private void UpdateTitleBarLayout()
+    {
+        if (!IsLoaded || TitleBarRoot.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var iconWidth = WindowIcon.Width + WindowIcon.Margin.Left + WindowIcon.Margin.Right;
+        var titleVisibility = WindowTitleText.Visibility;
+        double titleWidth;
+        try
+        {
+            // Keep the full title width in the breakpoint calculation while compact mode hides the title.
+            WindowTitleText.Visibility = Visibility.Visible;
+            WindowTitleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            titleWidth = WindowTitleText.DesiredSize.Width;
+        }
+        finally
+        {
+            WindowTitleText.Visibility = titleVisibility;
+        }
+
+        var captionWidth = MeasureWidth(CaptionControls);
+        var searchMinimumWidth = GlobalSearchBox.MinWidth + GlobalSearchBox.Margin.Left + GlobalSearchBox.Margin.Right;
+        var conditionalActionWidth = MeasureWidth(RestartExplorerButton) + MeasureWidth(RefreshIconCacheButton);
+        var refreshButtonMargins = RefreshButton.Margin.Left + RefreshButton.Margin.Right;
+        var fullRefreshWidth = Math.Max(110 + refreshButtonMargins, MeasureWidth(RefreshButton));
+        var requiredFullWidth = iconWidth + titleWidth + searchMinimumWidth
+            + conditionalActionWidth + fullRefreshWidth + captionWidth;
+
+        var shouldUseCompactLayout = _isCompactTitleBar
+            ? TitleBarRoot.ActualWidth < requiredFullWidth + 24
+            : TitleBarRoot.ActualWidth < requiredFullWidth;
+
+        if (_isCompactTitleBar == shouldUseCompactLayout)
+        {
+            return;
+        }
+
+        _isCompactTitleBar = shouldUseCompactLayout;
+        WindowTitleText.Visibility = _isCompactTitleBar ? Visibility.Collapsed : Visibility.Visible;
+        RefreshButtonText.Visibility = _isCompactTitleBar ? Visibility.Collapsed : Visibility.Visible;
+        RefreshIndicator.Margin = _isCompactTitleBar ? new Thickness(0) : new Thickness(0, 0, 8, 0);
+
+        if (_isCompactTitleBar)
+        {
+            RefreshButton.Width = 36;
+            RefreshButton.MinWidth = 36;
+            RefreshButton.Padding = new Thickness(0);
+        }
+        else
+        {
+            RefreshButton.ClearValue(FrameworkElement.WidthProperty);
+            RefreshButton.MinWidth = 92;
+            RefreshButton.Padding = new Thickness(14, 6, 14, 6);
+        }
+    }
+
+    private static double MeasureWidth(FrameworkElement element)
+    {
+        if (element.Visibility != Visibility.Visible)
+        {
+            return 0;
+        }
+
+        element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return element.DesiredSize.Width;
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)

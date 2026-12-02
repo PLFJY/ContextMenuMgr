@@ -414,6 +414,8 @@ public partial class FileTypeBatchManagementViewModel : ObservableObject, IDispo
     {
         var selectedGroups = ActionGroups.Where(static group => group.IsSelected)
             .Select(static group => group.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var expandedGroups = ActionGroups.Where(static group => group.IsExpanded)
+            .Select(static group => group.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var excludedPaths = ActionGroups.SelectMany(static group => group.Registrations)
             .Where(static item => !item.IsIncluded)
             .Select(static item => item.Item.Entry.BackendRegistryPath)
@@ -450,13 +452,14 @@ public partial class FileTypeBatchManagementViewModel : ObservableObject, IDispo
                 registration.PropertyChanged += OnRegistrationPropertyChanged;
             var label = string.Equals(first.DisplayName, first.KeyName, StringComparison.Ordinal)
                 ? first.KeyName : $"{first.DisplayName} ({first.KeyName})";
-            var group = new FileTypeBatchActionGroup(items.Key, label, match, registrations, evidence)
+            var group = new FileTypeBatchActionGroup(items.Key, label, match, registrations, evidence, _localization)
             {
                 IsSelected = selectedGroups.Contains(items.Key)
                     || !_hasInitializedSelection
                        && string.Equals(items.Key, Query.EntryKind == ContextMenuEntryKind.ShellExtension
                            ? Query.HandlerClsid : Query.KeyName, StringComparison.OrdinalIgnoreCase)
-                       && match == FileTypeBatchMatchKind.ExactAction
+                       && match == FileTypeBatchMatchKind.ExactAction,
+                IsExpanded = expandedGroups.Contains(items.Key)
             };
             group.PropertyChanged += OnGroupPropertyChanged;
             ActionGroups.Add(group);

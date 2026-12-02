@@ -98,6 +98,14 @@ Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.i
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 
+[CustomMessages]
+chinesesimplified.UninstallKeepDataPrompt=是否同时删除本地应用数据（设置、日志、缓存、状态数据库和已删除项目的备份）？选择“否”将保留数据。
+english.UninstallKeepDataPrompt=Delete local application data (settings, logs, cache, state database, and deleted-item backups)? Choose No to keep the data.
+chinesetraditional.UninstallKeepDataPrompt=是否同時刪除本機應用程式資料（設定、記錄、快取、狀態資料庫及已刪除項目的備份）？選擇「否」將保留資料。
+chinesesimplified.UninstallDataCleanupFailed=部分本地应用数据未能删除。请查看卸载日志中的受影响位置。
+english.UninstallDataCleanupFailed=Some local application data could not be removed. See the uninstaller log for the affected locations.
+chinesetraditional.UninstallDataCleanupFailed=部分本機應用程式資料無法刪除。請查看解除安裝記錄中的受影響位置。
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkablealone
 
@@ -168,22 +176,37 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Response: Integer;
+  LocalDataPath, CommonDataPath: string;
+  LocalDataRemoved, CommonDataRemoved: Boolean;
 begin
   case CurUninstallStep of
     usUninstall:
       begin
         StopAndDeleteServiceIfPresent();
-        Response := MsgBox(
-          '是否同时删除本地数据？' + #13#10 + #13#10 +
-          '包括：配置、日志、缓存、状态库和删除备份。' + #13#10 +
-          '选择“否”将保留这些数据。',
-          mbConfirmation,
-          MB_YESNO or MB_DEFBUTTON2);
-
-        if Response = IDYES then
+        if UninstallSilent then
         begin
-          DelTree(ExpandConstant('{localappdata}\ContextMenuMgr'), True, True, True);
-          DelTree(ExpandConstant('{commonappdata}\ContextMenuMgr'), True, True, True);
+          Log('Silent uninstall: preserving local application data.');
+        end
+        else
+        begin
+          Response := MsgBox(CustomMessage('UninstallKeepDataPrompt'), mbConfirmation,
+            MB_YESNO or MB_DEFBUTTON2);
+
+          if Response = IDYES then
+          begin
+            LocalDataPath := ExpandConstant('{localappdata}\ContextMenuMgr');
+            CommonDataPath := ExpandConstant('{commonappdata}\ContextMenuMgr');
+            LocalDataRemoved := DelTree(LocalDataPath, True, True, True);
+            CommonDataRemoved := DelTree(CommonDataPath, True, True, True);
+
+            if not LocalDataRemoved then
+              Log('Could not completely remove local application data: ' + LocalDataPath);
+            if not CommonDataRemoved then
+              Log('Could not completely remove common application data: ' + CommonDataPath);
+
+            if not LocalDataRemoved or not CommonDataRemoved then
+              SuppressibleMsgBox(CustomMessage('UninstallDataCleanupFailed'), mbError, MB_OK, IDOK);
+          end;
         end;
       end;
   end;
