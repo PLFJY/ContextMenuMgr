@@ -78,4 +78,9 @@
   </data>
   <data name="Tray.OpenWithTitle" xml:space="preserve"><value>開啟方式審核</value></data>
   <data name="Tray.OpenWithMessage" xml:space="preserve"><value>開啟方式註冊需要審核，請前往待審核檢查。</value></data>
+  <data name="Tray.InterceptNewMenuItems" xml:space="preserve"><value>新功能表項目攔截</value></data>
+  <data name="Tray.InterceptOpenWith" xml:space="preserve"><value>開啟方式攔截</value></data>
+  <data name="Tray.InterceptWpsOpenWith" xml:space="preserve"><value>WPS 開啟方式竄改攔截</value></data>
+  <data name="Tray.InterceptionUpdateFailed" xml:space="preserve"><value>設定未能切換至目標狀態，已重新讀取服務目前狀態。</value></data>
+  <data name="Tray.InterceptionUnknown" xml:space="preserve"><value>暫時無法確認設定狀態。請重新開啟系統匣功能表重新整理，服務傳回狀態前開關保持無法使用。</value></data>
 </root>

@@ -37,27 +37,47 @@ internal sealed class TrayBackendPipeClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Executes request Backend Shutdown Async.
-    /// </summary>
     public async Task RequestBackendShutdownAsync(CancellationToken cancellationToken)
-    {
-        using var stream = new NamedPipeClientStream(".", PipeConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await stream.ConnectAsync(2000, cancellationToken);
-        stream.ReadMode = PipeTransmissionMode.Byte;
+        => _ = await SendRequestAsync(new PipeRequest { Command = PipeCommand.RequestShutdown }, cancellationToken);
 
+    public async Task<InterceptionSettings> GetInterceptionSettingsAsync(CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(2));
+        var response = await SendRequestAsync(new PipeRequest { Command = PipeCommand.GetInterceptionSettings }, budget.Token);
+        return response.InterceptionSettings ?? throw new InvalidDataException("The backend did not report interception settings.");
+    }
+
+    public async Task<InterceptionSettings> SetInterceptionSettingAsync(string name, bool enabled, CancellationToken cancellationToken)
+    {
+        var response = await SendRequestAsync(new PipeRequest { Command = PipeCommand.SetInterceptionSetting,
+            ScopeValue = name, Enable = enabled, ClientOperationId = Guid.NewGuid() }, cancellationToken);
+        return response.InterceptionSettings ?? throw new InvalidDataException("The backend did not report interception settings.");
+    }
+
+    private static async Task<PipeResponse> SendRequestAsync(PipeRequest request, CancellationToken cancellationToken)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(10));
+        var token = budget.Token;
+        using var stream = new NamedPipeClientStream(".", PipeConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await stream.ConnectAsync(2000, token);
+        stream.ReadMode = PipeTransmissionMode.Byte;
         using var reader = new StreamReader(stream, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false, leaveOpen: true);
         using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
-
         var envelope = new PipeEnvelope
         {
-            MessageType = PipeMessageType.Request,
-            CorrelationId = Guid.NewGuid(),
-            Request = new PipeRequest { Command = PipeCommand.RequestShutdown }
+            MessageType = PipeMessageType.Request, CorrelationId = Guid.NewGuid(), Request = request
         };
-
-        await writer.WriteLineAsync(JsonSerializer.Serialize(envelope, JsonOptions)).WaitAsync(cancellationToken);
-        _ = await reader.ReadLineAsync().WaitAsync(cancellationToken);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(envelope, JsonOptions)).WaitAsync(token);
+        var line = await reader.ReadLineAsync().WaitAsync(token)
+            ?? throw new EndOfStreamException("The backend closed before responding.");
+        var reply = JsonSerializer.Deserialize<PipeEnvelope>(line, JsonOptions);
+        if (reply?.MessageType != PipeMessageType.Response || reply.CorrelationId != envelope.CorrelationId
+            || reply.Response is not { } response)
+            throw new InvalidDataException("Invalid backend response.");
+        if (!response.Success) throw new InvalidOperationException(response.Message);
+        return response;
     }
 
     /// <summary>

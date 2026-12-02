@@ -26,6 +26,79 @@ public sealed class BackendRequestDispatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task InterceptionPreferences_PersistIndependentlyAndRejectUnauthenticatedOrUncommittedChanges()
+    {
+        var path = Path.Combine(_root, "protection.json");
+        var store = new BackendProtectionSettingsStore(path);
+        // Released settings without interception fields retain the previous enabled behavior.
+        await File.WriteAllTextAsync(path, "{\"lockNewContextMenuItems\":true}");
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = new BackendUserContext(identity.User!, "Fixture", _root, _root, _root, null);
+        var context = new BackendRequestContext(() => user, _logger);
+        var requests = new[] { nameof(InterceptionSettings.NewMenuItems), nameof(InterceptionSettings.OpenWith),
+            nameof(InterceptionSettings.WpsOpenWith) }.Select(name => new PipeRequest
+            { Command = PipeCommand.SetInterceptionSetting, ScopeValue = name, Enable = false }).ToArray();
+
+        var rejected = await _dispatcher.DispatchAsync(requests[0], new BackendRequestContext(() => null, _logger), default);
+        Assert.False(rejected.Response.Success);
+        Assert.Equal(new InterceptionSettings(), (await store.LoadAsync(default)).Interception);
+
+        var results = await Task.WhenAll(requests.Select(request => _dispatcher.DispatchAsync(request, context, default)));
+        Assert.All(results, result => Assert.True(result.Response.Success, result.Response.Message));
+        var saved = await new BackendProtectionSettingsStore(path).LoadAsync(default);
+        Assert.True(saved.LockNewContextMenuItems);
+        Assert.Equal(new InterceptionSettings { NewMenuItems = false, OpenWith = false, WpsOpenWith = false }, saved.Interception);
+
+        await using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var failed = await _dispatcher.DispatchAsync(requests[0] with { Enable = true }, context, default);
+            Assert.False(failed.Response.Success);
+        }
+        var queried = await _dispatcher.DispatchAsync(new PipeRequest { Command = PipeCommand.GetInterceptionSettings }, context, default);
+        Assert.True(queried.Response.Success, queried.Response.Message);
+        Assert.Equal(saved.Interception, queried.Response.InterceptionSettings);
+        Assert.Empty(Directory.EnumerateFiles(_root, "*.tmp-*"));
+    }
+
+    [Fact]
+    public async Task DisabledInterception_DoesNotProbeOrMutateUnverifiedRegistrations()
+    {
+        var core = new BackendCore(_logger, _state, new RegistryBackupService(Path.Combine(_root, "DeletedBackups")),
+            new BackendProtectionSettingsStore(Path.Combine(_root, "protection.json")), FrontendUserClassesRoot.TryOpen,
+            () => throw new InvalidOperationException("Disabled monitoring must not discover sessions."));
+        await core.Catalog.SetInterceptionSettingAsync(nameof(InterceptionSettings.NewMenuItems), false, default);
+        await core.Catalog.SetInterceptionSettingAsync(nameof(InterceptionSettings.OpenWith), false, default);
+        await core.Catalog.SetInterceptionSettingAsync(nameof(InterceptionSettings.WpsOpenWith), false, default);
+        var entry = new ContextMenuEntry { Id = "unverified", IsEnabled = true };
+        Assert.Same(entry, await core.Catalog.QuarantineNewItemAsync(entry, default));
+        await core.OpenWith.PollAsync(null, DateTimeOffset.UtcNow, default);
+        var user = new BackendUserContext("S-1-5-21-1-2-3-1001", "Fixture", _root, _root, _root, null);
+        Assert.Empty(await core.Catalog.GetWpsOfficePendingApprovalsAsync(default, user));
+        Assert.False(File.Exists(Path.Combine(_root, "state.json")));
+    }
+
+    [Fact]
+    public async Task CommittedInterceptionSettings_InvalidateOtherClientsEvenWhenDirectResponseIsLost()
+    {
+        var notifications = new List<BackendNotification>();
+        var request = new PipeRequest { Command = PipeCommand.SetInterceptionSetting };
+        var response = new PipeResponse { Success = true, InterceptionSettings = new(), ClientOperationId = Guid.NewGuid() };
+        var error = await NamedPipeBackendServer.PublishAndDeliverResponseAsync(request, response,
+            notification => { notifications.Add(notification); return Task.CompletedTask; },
+            () => throw new IOException("Client disconnected after commit."));
+        Assert.NotNull(error);
+        var published = Assert.Single(notifications);
+        Assert.Equal(PipeNotificationKind.InterceptionSettingsChanged, published.Kind);
+        Assert.Equal(response.ClientOperationId, published.ClientOperationId);
+        notifications.Clear();
+        await BackendRequestDispatcher.PublishMutationNotificationsAsync(request, response with { Success = false },
+            notification => { notifications.Add(notification); return Task.CompletedTask; });
+        await BackendRequestDispatcher.PublishMutationNotificationsAsync(request with { Command = PipeCommand.GetInterceptionSettings }, response,
+            notification => { notifications.Add(notification); return Task.CompletedTask; });
+        Assert.Empty(notifications);
+    }
+
+    [Fact]
     public async Task SendTo_UsesAuthenticatedProfileAndReturnsVerifiedMutationOrRemoval()
     {
         var caller = new BackendUserContext("S-1-5-21-1-2-3-1001", "Fixture", _root, _root, _root, null);

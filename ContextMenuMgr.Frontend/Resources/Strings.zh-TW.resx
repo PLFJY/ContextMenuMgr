@@ -1743,4 +1743,10 @@
   <data name="PortableServiceStopFailed" xml:space="preserve">
     <value>可攜版無法確認 Windows 服務已停止。Windows 回報：{0}</value>
   </data>
+  <data name="Settings.InterceptNewMenuItems" xml:space="preserve"><value>新功能表項目攔截</value></data>
+  <data name="Settings.InterceptNewMenuItems.Description" xml:space="preserve"><value>自動停用服務執行期間發現的新功能表項目並提交審核。關閉後保留既有審核和已停用項目。</value></data>
+  <data name="Settings.InterceptOpenWith" xml:space="preserve"><value>開啟方式攔截</value></data>
+  <data name="Settings.InterceptOpenWith.Description" xml:space="preserve"><value>控制 Applications 註冊的自動隔離與已授權保護。關閉後暫停自動處理，保留既有審核和保護規則。</value></data>
+  <data name="Settings.InterceptWpsOpenWith" xml:space="preserve"><value>WPS 開啟方式竄改攔截</value></data>
+  <data name="Settings.InterceptWpsOpenWith.Description" xml:space="preserve"><value>偵測新增的 WPS/Office 關聯、圖示和新增功能表異常並提示審核，不自動修改預設應用程式。關閉後保留審核記錄。</value></data>
 </root>

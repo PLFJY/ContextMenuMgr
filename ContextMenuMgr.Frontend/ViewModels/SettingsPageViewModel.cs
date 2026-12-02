@@ -28,6 +28,23 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
     private readonly ContextMenuItemActionsService _actionsService;
     private readonly ExplorerRestartStateService _explorerRestartState;
     private readonly PortablePackageTrustService _portablePackageTrustService;
+    private readonly SemaphoreSlim _interceptionSettingGate = new(1, 1);
+    private InterceptionSettings _interceptionSettings = new();
+
+    [ObservableProperty]
+    public partial bool IsInterceptionSettingsEnabled { get; private set; }
+
+    public bool IsInterceptionSettingsVisible => IsServiceHosting && !IsPortablePackage;
+    public bool InterceptNewMenuItems => _interceptionSettings.NewMenuItems;
+    public bool InterceptOpenWith => _interceptionSettings.OpenWith;
+    public bool InterceptWpsOpenWith => _interceptionSettings.WpsOpenWith;
+    public string InterceptNewMenuItemsLabel => _localization.Translate("Settings.InterceptNewMenuItems");
+    public string InterceptNewMenuItemsDescription => _localization.Translate("Settings.InterceptNewMenuItems.Description");
+    public string InterceptOpenWithLabel => _localization.Translate("Settings.InterceptOpenWith");
+    public string InterceptOpenWithDescription => _localization.Translate("Settings.InterceptOpenWith.Description");
+    public string InterceptWpsOpenWithLabel => _localization.Translate("Settings.InterceptWpsOpenWith");
+    public string InterceptWpsOpenWithDescription => _localization.Translate("Settings.InterceptWpsOpenWith.Description");
+
     private bool _suppressProtectionSync;
     private bool _suppressTrayIconSync;
     private bool _suppressWin11ContextMenuSync;
@@ -133,6 +150,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         _localization.LanguageChanged += OnLanguageChanged;
         _themeService.ThemePreferenceChanged += OnThemePreferenceChanged;
         _workspace.PropertyChanged += OnWorkspacePropertyChanged;
+        _workspace.InterceptionSettingsChanged += OnInterceptionSettingsChanged;
         ApplicationThemeManager.Changed += OnApplicationThemeChanged;
         RefreshLocalizedText();
         RefreshServiceState();
@@ -702,8 +720,98 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             ? UpdateRegistryProtectionSettingAsync(false)
             : Task.CompletedTask;
 
-    public Task RefreshAsync()
-        => LoadRegistryProtectionSettingAsync();
+    public async Task RefreshAsync()
+    {
+        await LoadRegistryProtectionSettingAsync();
+        await LoadInterceptionSettingsAsync();
+    }
+
+    private void ApplyInterceptionSettings(InterceptionSettings settings)
+    {
+        _interceptionSettings = settings;
+        OnPropertyChanged(nameof(InterceptNewMenuItems));
+        OnPropertyChanged(nameof(InterceptOpenWith));
+        OnPropertyChanged(nameof(InterceptWpsOpenWith));
+    }
+
+    private async Task LoadInterceptionSettingsAsync()
+    {
+        if (!IsInterceptionSettingsVisible) return;
+        await _interceptionSettingGate.WaitAsync();
+        IsInterceptionSettingsEnabled = false;
+        try
+        {
+            if (_disposed || !_workspace.IsBackendReady) return;
+            ApplyInterceptionSettings(await _workspace.GetInterceptionSettingsAsync());
+            IsInterceptionSettingsEnabled = !_disposed && _workspace.IsBackendReady;
+        }
+        catch (Exception ex)
+        {
+            FrontendDebugLog.Warning("SettingsPageViewModel", $"Failed to load interception settings: {ex.Message}");
+        }
+        finally { _interceptionSettingGate.Release(); }
+    }
+
+    [RelayCommand]
+    private async Task ToggleInterceptionAsync(string name)
+    {
+        if (!IsInterceptionSettingsEnabled)
+        {
+            ApplyInterceptionSettings(_interceptionSettings);
+            return;
+        }
+        IsInterceptionSettingsEnabled = false;
+        await _interceptionSettingGate.WaitAsync();
+        try
+        {
+            var enabled = name switch
+            {
+                nameof(InterceptionSettings.NewMenuItems) => !_interceptionSettings.NewMenuItems,
+                nameof(InterceptionSettings.OpenWith) => !_interceptionSettings.OpenWith,
+                nameof(InterceptionSettings.WpsOpenWith) => !_interceptionSettings.WpsOpenWith,
+                _ => throw new ArgumentException("Unknown interception setting.", nameof(name))
+            };
+            ApplyInterceptionSettings(await _workspace.SetInterceptionSettingAsync(name, enabled));
+            IsInterceptionSettingsEnabled = !_disposed && _workspace.IsBackendReady;
+        }
+        catch (Exception ex)
+        {
+            // A failed response does not prove the write failed. Query once; never resend.
+            try
+            {
+                ApplyInterceptionSettings(await _workspace.GetInterceptionSettingsAsync());
+                IsInterceptionSettingsEnabled = !_disposed && _workspace.IsBackendReady;
+            }
+            catch { ApplyInterceptionSettings(_interceptionSettings); }
+            await FrontendMessageBox.ShowErrorAsync(ex.Message, ProtectionTitle);
+        }
+        finally { _interceptionSettingGate.Release(); }
+    }
+
+    private async Task ResetInterceptionSettingsAsync()
+    {
+        if (!IsInterceptionSettingsVisible) return;
+        await _interceptionSettingGate.WaitAsync();
+        IsInterceptionSettingsEnabled = false;
+        try
+        {
+            foreach (var name in new[] { nameof(InterceptionSettings.NewMenuItems),
+                         nameof(InterceptionSettings.OpenWith), nameof(InterceptionSettings.WpsOpenWith) })
+                ApplyInterceptionSettings(await _workspace.SetInterceptionSettingAsync(name, true));
+            IsInterceptionSettingsEnabled = !_disposed && _workspace.IsBackendReady;
+        }
+        catch
+        {
+            try
+            {
+                ApplyInterceptionSettings(await _workspace.GetInterceptionSettingsAsync());
+                IsInterceptionSettingsEnabled = !_disposed && _workspace.IsBackendReady;
+            }
+            catch { }
+            throw;
+        }
+        finally { _interceptionSettingGate.Release(); }
+    }
 
     private void OpenRegistryProtectionWarning()
     {
@@ -811,6 +919,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
             if (IsPortablePackage) { _settingsService.ReloadLifecycleSettings(); RestoreLifecycleToggles(); }
 
             await EnsureRegistryProtectionDisabledForResetAsync();
+            await ResetInterceptionSettingsAsync();
 
             if (IsWin11ModernContextMenuSupported)
                 await SaveWin11ContextMenuSettingAsync(false);
@@ -976,6 +1085,12 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(KeepBackgroundAfterCloseLabel));
         OnPropertyChanged(nameof(KeepBackgroundAfterCloseDescription));
         OnPropertyChanged(nameof(ProtectionTitle));
+        OnPropertyChanged(nameof(InterceptNewMenuItemsLabel));
+        OnPropertyChanged(nameof(InterceptNewMenuItemsDescription));
+        OnPropertyChanged(nameof(InterceptOpenWithLabel));
+        OnPropertyChanged(nameof(InterceptOpenWithDescription));
+        OnPropertyChanged(nameof(InterceptWpsOpenWithLabel));
+        OnPropertyChanged(nameof(InterceptWpsOpenWithDescription));
         OnPropertyChanged(nameof(UtilitiesTitle));
         OnPropertyChanged(nameof(LockNewContextMenuItemsLabel));
         OnPropertyChanged(nameof(LockNewContextMenuItemsDescription));
@@ -1188,6 +1303,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
 
             // Load registry protection setting (async, non-blocking)
             await LoadRegistryProtectionSettingAsync();
+            await LoadInterceptionSettingsAsync();
 
             // Registry is the source of truth; frontend settings only mirror it.
             await LoadWin11ModernContextMenuSettingAsync();
@@ -1209,6 +1325,11 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnInterceptionSettingsChanged(object? sender, EventArgs e)
+    {
+        if (!_disposed) _ = LoadInterceptionSettingsAsync();
+    }
+
     private void OnWorkspacePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(ContextMenuWorkspaceService.IsBackendReady)) return;
@@ -1216,6 +1337,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
         if (!_workspace.IsBackendReady)
         {
             IsLifecycleSettingsEnabled = false;
+            IsInterceptionSettingsEnabled = false;
             IsWin11ContextMenuSettingEnabled = false;
             ApplyRegistryProtectionState(RegistryProtectionState.Unknown);
         }
@@ -1398,6 +1520,7 @@ public partial class SettingsPageViewModel : ObservableObject, IDisposable
     {
         _disposed = true;
         _workspace.PropertyChanged -= OnWorkspacePropertyChanged;
+        _workspace.InterceptionSettingsChanged -= OnInterceptionSettingsChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         _themeService.ThemePreferenceChanged -= OnThemePreferenceChanged;
         ApplicationThemeManager.Changed -= OnApplicationThemeChanged;

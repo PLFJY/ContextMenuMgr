@@ -588,6 +588,7 @@ public sealed class BackendRuntime : IDisposable
             // Deleted recovery records are excluded from monitoring identity.
             // Every unknown live key therefore follows the same Added rule.
             var quarantinedItem = await QuarantineDetectedItemAsync(_monitor.Catalog, detected, CancellationToken.None);
+            if (!quarantinedItem.IsPendingApproval) return;
             var notificationMessage = $"A new context menu item was blocked pending approval: {quarantinedItem.DisplayName}";
 
             // Notify the tray/frontends once per logical item so the

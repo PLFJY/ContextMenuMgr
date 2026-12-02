@@ -258,6 +258,8 @@ public sealed class ContextMenuRegistryMonitor
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 }
 
+                var interceptNewItems = (await _catalog.GetInterceptionSettingsAsync(cancellationToken)).NewMenuItems;
+
                 // Detect new runtime items.
                 foreach (var item in currentSnapshot.Where(item => !knownItems.ContainsKey(item.Id)))
                 {
@@ -271,7 +273,7 @@ public sealed class ContextMenuRegistryMonitor
                     // Only genuinely new runtime items enter approval. Modified
                     // items remain visible as external changes, while deleted
                     // identities have already been removed from the baseline.
-                    if (item.CanAutomaticallyDisable
+                    if (interceptNewItems && item.CanAutomaticallyDisable
                         && item.DetectedChangeKind == ContextMenuChangeKind.Added)
                     {
                         await _logger.LogAsync(
@@ -293,7 +295,7 @@ public sealed class ContextMenuRegistryMonitor
                     // The runtime event is asynchronous. Keep a new Added item
                     // outside knownItems until quarantine has committed its
                     // approval state; a failed write is retried next poll.
-                    if (!knownItems.ContainsKey(item.Id)
+                    if (interceptNewItems && !knownItems.ContainsKey(item.Id)
                         && item.CanAutomaticallyDisable
                         && item.DetectedChangeKind == ContextMenuChangeKind.Added)
                     {

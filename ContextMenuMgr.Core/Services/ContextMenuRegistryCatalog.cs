@@ -256,6 +256,34 @@ public sealed class ContextMenuRegistryCatalog
             && (MonitoredStableRootPaths.Contains(state.SourceRootPath) || state.IsWindows11ContextMenu));
     }
 
+    public async Task<InterceptionSettings> GetInterceptionSettingsAsync(CancellationToken token)
+        => (await _protectionSettingsStore.LoadAsync(token)).Interception
+            ?? throw new InvalidDataException("Interception settings are invalid.");
+
+    public async Task<InterceptionSettings> SetInterceptionSettingAsync(string name, bool enabled, CancellationToken token)
+    {
+        // Share the ACL preference transition gate: both operations update the same file.
+        await _registryProtectionTransitionGate.WaitAsync(token);
+        try
+        {
+            var settings = await _protectionSettingsStore.LoadAsync(token);
+            var current = settings.Interception ?? throw new InvalidDataException("Interception settings are invalid.");
+            settings.Interception = name switch
+            {
+                nameof(InterceptionSettings.NewMenuItems) => current with { NewMenuItems = enabled },
+                nameof(InterceptionSettings.OpenWith) => current with { OpenWith = enabled },
+                nameof(InterceptionSettings.WpsOpenWith) => current with { WpsOpenWith = enabled },
+                _ => throw new ArgumentException("Unknown interception setting.", nameof(name))
+            };
+            await _protectionSettingsStore.SaveAsync(settings, token);
+            var observed = await GetInterceptionSettingsAsync(token);
+            if (observed != settings.Interception) throw new IOException("Interception settings verification failed.");
+            _logger.LogFireAndForget($"InterceptionSettingChanged: Name={name}, Enabled={enabled}.");
+            return observed;
+        }
+        finally { _registryProtectionTransitionGate.Release(); }
+    }
+
     public async Task<IReadOnlyList<ContextMenuEntry>> GetWpsOfficePendingApprovalsAsync(
         CancellationToken cancellationToken = default,
         BackendUserContext? userContext = null)
@@ -268,6 +296,7 @@ public sealed class ContextMenuRegistryCatalog
 
         return await RunPersistentStateOperationAsync(async () =>
         {
+            if (!(await GetInterceptionSettingsAsync(cancellationToken)).WpsOpenWith) return [];
             var entries = _officeCoexistenceDetector.DetectSyntheticEntries(userContext);
             return await BuildSnapshotAsync(
                 entries,
@@ -3720,6 +3749,8 @@ public sealed class ContextMenuRegistryCatalog
         CancellationToken cancellationToken,
         BackendUserContext? userContext)
     {
+        if (!(await GetInterceptionSettingsAsync(cancellationToken)).NewMenuItems) return item;
+
         // Use the same transactional mutation engine as a manual toggle. The
         // visibility provenance and approval marker share one state-store commit,
         // so quarantine cannot leave a partially committed registry/state pair.

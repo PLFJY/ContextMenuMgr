@@ -10,5 +10,6 @@ public enum PipeNotificationKind
     ServiceMessage,
     ServiceStopping,
     OpenWithChanged,
-    DeletedItemsPurged
+    DeletedItemsPurged,
+    InterceptionSettingsChanged
 }

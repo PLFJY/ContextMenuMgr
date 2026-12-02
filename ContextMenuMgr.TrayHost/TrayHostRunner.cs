@@ -60,9 +60,9 @@ internal sealed class TrayHostRunner : IDisposable
             // state changes still flow through backend notifications and commands.
             _trayHost = new NativeTrayHost(
                 trayIconPath,
-                _localization.Translate("Tray.Tooltip"),
-                _localization.Translate("Tray.ShowMainWindow"),
-                _localization.Translate("Tray.ExitFull"),
+                _localization.Translate,
+                _backendPipeClient.GetInterceptionSettingsAsync,
+                _backendPipeClient.SetInterceptionSettingAsync,
                 _initialShowTrayIcon,
                 ShowMainWindow,
                 RequestBackendShutdown,
@@ -175,6 +175,11 @@ internal sealed class TrayHostRunner : IDisposable
 
     private void OnNotificationReceived(object? sender, BackendNotification notification)
     {
+        if (notification.Kind == PipeNotificationKind.InterceptionSettingsChanged)
+        {
+            _trayHost?.InvalidateInterceptionSettings();
+            return;
+        }
         if (notification.Kind == PipeNotificationKind.OpenWithChanged)
         {
             if (notification.OpenWithPendingCount is not > 0
@@ -246,9 +251,6 @@ internal sealed class TrayHostRunner : IDisposable
     private void ReloadLocalization()
     {
         _localization.Reload();
-        _trayHost?.UpdateLocalization(
-            _localization.Translate("Tray.Tooltip"),
-            _localization.Translate("Tray.ShowMainWindow"),
-            _localization.Translate("Tray.ExitFull"));
+        _trayHost?.UpdateLocalization();
     }
 }

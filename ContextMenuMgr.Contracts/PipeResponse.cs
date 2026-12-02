@@ -10,6 +10,8 @@ public sealed record PipeResponse
     /// </summary>
     public bool Success { get; init; }
 
+    public InterceptionSettings? InterceptionSettings { get; init; }
+
     /// <summary>
     /// Gets or sets the message.
     /// </summary>

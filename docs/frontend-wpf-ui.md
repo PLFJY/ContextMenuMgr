@@ -10,6 +10,8 @@
 
 Settings 构造回填主题/语言/偏好不保存或远程写；订阅 workspace 就绪，在后端可用后单飞加载远程状态。加载失败保留意图与禁用状态，不因 finally 放开未知开关；本地语言/日志偏好可继续修改，稍后同步运行时。Portable 不启动 WPS/OpenWith 审核循环，生命周期/自启动/TrayHost 按宿主能力禁用。
 
+Installer 的三个拦截开关由 `SettingsPageViewModel` 经 workspace/client 和认证 Pipe 读取服务偏好，默认行为和关闭语义见[状态与监控](state-and-monitoring.md#installer-拦截设置)。回填不触发写入；加载、切换与全局刷新共用独立串行 gate，首次查询成功前或断连时禁用。保存失败只查询一次权威状态，查询仍失败保持禁用至刷新，不重发 mutation；旧服务缺 DTO 时也不开放开关。收到服务 `InterceptionSettingsChanged` 时在同一 gate 内重新查询，页面销毁时拆除订阅；通知不直接覆盖在途状态。Portable 不显示。
+
 Registry Write Protection 两宿主均显示，物理 Enabled/Disabled 才同步镜像，Partial/Unknown 显示状态与恢复入口。**设置页刷新统一由右上角全局刷新路由到 SettingsPageViewModel.RefreshAsync，并与转换串行**，没有独立写保护刷新按钮。查询失败为 Unknown；软件设置 reset 先验证物理解锁，失败停止。完整 ACL 契约只在[注册表模型](registry-model.md#registry-write-protection)。
 
 ## 导航与布局

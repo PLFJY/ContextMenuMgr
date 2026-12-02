@@ -18,6 +18,7 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
     private readonly Dictionary<string, DateTimeOffset> _isolationRetryAfter = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _nextSessionScan;
     internal event EventHandler<BackendNotification>? Changed;
+    internal Func<CancellationToken, Task<InterceptionSettings>>? GetInterceptionSettingsAsync { get; set; }
     internal bool LocalRegistrationRecoveryEnabled => !protectionWorkflowEnabled;
 
     internal void ObserveUser(BackendUserContext context) => _contexts[context.Sid] = context;
@@ -26,6 +27,11 @@ internal sealed class OpenWithMonitoringService(ContextMenuStateStore store, Fil
 
     internal async Task PollAsync(BackendUserContext? fallback, DateTimeOffset now, CancellationToken token)
     {
+        if (GetInterceptionSettingsAsync is { } getSettings && !(await getSettings(token)).OpenWith)
+        {
+            NotifySessionBoundary();
+            return;
+        }
         if (fallback is not null) ObserveUser(fallback);
         await _gate.WaitAsync(token);
         try

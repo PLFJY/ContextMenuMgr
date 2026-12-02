@@ -998,6 +998,18 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
         return false;
     }
 
+    public async Task<InterceptionSettings> GetInterceptionSettingsAsync()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return await _backendClient.GetInterceptionSettingsAsync(cts.Token);
+    }
+
+    public async Task<InterceptionSettings> SetInterceptionSettingAsync(string name, bool enabled)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return await _backendClient.SetInterceptionSettingAsync(name, enabled, cts.Token);
+    }
+
     /// <summary>
     /// Gets registry Protection Setting Async.
     /// </summary>
@@ -1558,12 +1570,19 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
         OnPropertyChanged(nameof(HasMenuLoadFailure));
     }
 
+    public event EventHandler? InterceptionSettingsChanged;
+
     private void OnBackendNotificationReceived(object? sender, BackendNotification notification)
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.HasShutdownStarted) return;
         _ = dispatcher.BeginInvoke((Action)(() =>
         {
+            if (notification.Kind == PipeNotificationKind.InterceptionSettingsChanged)
+            {
+                InterceptionSettingsChanged?.Invoke(this, EventArgs.Empty);
+                return;
+            }
             if (notification.SpecialKind == SpecialMenuKind.OpenWith)
             {
                 if (!OpenWithReviews.Invalidate(notification, _shutdownCts.Token)) return;

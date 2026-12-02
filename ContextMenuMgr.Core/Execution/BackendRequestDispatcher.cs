@@ -65,6 +65,13 @@ internal sealed class BackendRequestDispatcher
 
     internal static async Task PublishMutationNotificationsAsync(PipeRequest request, PipeResponse response, Func<BackendNotification, Task> publish)
     {
+        if (response.Success && request.Command == PipeCommand.SetInterceptionSetting
+            && response.InterceptionSettings is not null)
+            await publish(new BackendNotification
+            {
+                Kind = PipeNotificationKind.InterceptionSettingsChanged,
+                ClientOperationId = response.ClientOperationId
+            });
         if (response.Success && response.DeletedItemsPurge is { } purged && purged.PurgedItems.Count > 0)
             await publish(new BackendNotification
             {
@@ -94,10 +101,25 @@ internal sealed class BackendRequestDispatcher
             });
     }
 
+    private async Task<PipeResponse> HandleInterceptionSettingsAsync(PipeRequest request,
+        BackendRequestContext context, CancellationToken token)
+    {
+        _ = await context.ResolveFrontendUserContextAsync(token)
+            ?? throw new UnauthorizedAccessException("Interception settings require an authenticated user.");
+        var settings = request.Command == PipeCommand.GetInterceptionSettings
+            ? await _catalog.GetInterceptionSettingsAsync(token)
+            : await _catalog.SetInterceptionSettingAsync(
+                request.ScopeValue ?? throw new ArgumentException("Missing setting name."),
+                request.Enable ?? throw new ArgumentException("Missing setting value."), token);
+        return new PipeResponse { Success = true, InterceptionSettings = settings };
+    }
+
     private async Task<PipeResponse> HandleRequestAsync(PipeRequest request, BackendRequestContext context, CancellationToken cancellationToken)
     {
         return request.Command switch
         {
+            PipeCommand.GetInterceptionSettings or PipeCommand.SetInterceptionSetting
+                => await HandleInterceptionSettingsAsync(request, context, cancellationToken),
             PipeCommand.GetSnapshot => new PipeResponse
             {
                 Success = true,

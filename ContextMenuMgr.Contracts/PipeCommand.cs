@@ -70,5 +70,7 @@ public enum PipeCommand
     DeleteFileTypeBatchItem,
     GetFileTypeBatchItemState,
     PurgeDeletedItems,
-    SetDocumentIconRepair
+    SetDocumentIconRepair,
+    GetInterceptionSettings,
+    SetInterceptionSetting
 }

@@ -46,13 +46,15 @@ public sealed class TrayMenuMotionTests
     [InlineData(false)]
     public void InputUsesVisibleTranslatedContentAndNeverSelectsClippedRows(bool upward)
     {
-        var layout = TrayMenuLayout.Create(144, 300, 26);
+        var layout = TrayMenuLayout.Create(144, 300, 26,
+            [new(1, "Open"), new(3, "New", SeparatorBefore: true), new(4, "Open With"),
+                new(5, "WPS"), new(2, "Exit", SeparatorBefore: true)]);
         foreach (double elapsed in new[] { 0d, 31.25, 125, 250 })
         {
             var frame = TrayMenuMotion.At(layout.Height, upward, elapsed);
-            for (int item = 0; item < 2; item++)
+            for (int item = 0; item < layout.ItemTops.Length; item++)
             {
-                int logicalY = layout.Padding + item * (layout.ItemHeight + layout.Separator) + layout.ItemHeight / 2;
+                int logicalY = layout.ItemTops[item] + layout.ItemHeight / 2;
                 int visibleY = logicalY + frame.ContentOffset;
                 Assert.Equal(visibleY >= 0 && visibleY < frame.Height ? item : -1,
                     frame.HitTest(layout, layout.Width / 2, visibleY));

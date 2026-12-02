@@ -19,6 +19,7 @@ internal sealed class BackendCore
         logStartup?.Invoke("CreateDefault: creating SpecialMenuService.");
         SpecialMenu = new SpecialMenuService(logger, tryOpenFrontendClassesRoot);
         OpenWith = new OpenWithMonitoringService(stateStore, logger, resolveLoggedInUsers, enableProtectionWorkflows);
+        OpenWith.GetInterceptionSettingsAsync = Catalog.GetInterceptionSettingsAsync;
         SpecialMenu.OpenWithMonitoring = OpenWith;
         logStartup?.Invoke("CreateDefault: SpecialMenuService created.");
 

@@ -57,6 +57,8 @@ Create/Update 提交后的 read-back 失败/不一致返回 `OpenWithOperationUn
 
 ## Service 监控与审核
 
+Installer 的 `InterceptionSettings.OpenWith=false` 暂停后续 Applications 轮询，包括新增/变化隔离和已授权规则的自动纠正；已开始的一轮可完成。保留 baseline、审核、rules 和 journal，手动管理、审核决定及只读 journal 核对仍可用；重新开启清理内存稳定窗口，按原有稳定条件重新比较持久 baseline，因此关闭期间的变化也可能送审。偏好持久化与宿主边界见[状态与监控](state-and-monitoring.md#installer-拦截设置)。
+
 Applications 任务由 ContextMenuRegistryMonitor 独立调度，上轮结束后默认等 5 秒，不等待 classic/Win11 全扫描或 catalog gate；Stop/Completion 等两个任务退出。每轮新开 native HKU/HKLM，无长期 handle/RegNotify watcher；每 root 至多 4096 名，发现 15 秒协作预算。
 
 用户来自认证 Pipe 及每 30 秒 WTS active/connected/disconnected 交互 token，执行时再查 loaded hive/Classes。同 SID 多 Session 共 baseline，不同 SID 独立，HKLM/HKU 同名分开。新监控/session reset 等 30 秒，初始及单项/缺失需稳定 10 秒；不完整/权限失败暂停采纳并退避 30 秒。首次/重置（可零项）静默采纳；已有 baseline 稳定后可发现离线新增，两次轮询间短暂变化可能不可见。

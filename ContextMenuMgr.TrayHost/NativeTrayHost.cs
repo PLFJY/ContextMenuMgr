@@ -60,6 +60,9 @@ internal sealed class NativeTrayHost : IDisposable
 
     private const int MenuCmdShowMainWindow = 1001;
     private const int MenuCmdExit = 1002;
+    private const int MenuCmdNewMenuItems = 1003;
+    private const int MenuCmdOpenWith = 1004;
+    private const int MenuCmdWpsOpenWith = 1005;
 
     private static readonly uint TrayCallbackMessage = WM_USER + 1;
 
@@ -70,8 +73,14 @@ internal sealed class NativeTrayHost : IDisposable
     private readonly ConcurrentDictionary<int, Action> _windowActions = new();
     private int _nextWindowActionId;
     private string _tooltip;
-    private string _showMainWindowText;
-    private string _exitText;
+    private readonly Func<string, string> _translate;
+    private readonly Func<CancellationToken, Task<InterceptionSettings>> _loadInterceptionSettings;
+    private readonly Func<string, bool, CancellationToken, Task<InterceptionSettings>> _setInterceptionSetting;
+    private readonly CancellationTokenSource _settingsCts = new();
+    private InterceptionSettings? _interceptionSettings;
+    private bool _interceptionBusy, _menuLoading;
+    private int _menuGeneration;
+    private IReadOnlyList<TrayMenuItem> _menuItems = [];
     private readonly string? _iconPath;
 
     private IntPtr _hwnd;
@@ -98,9 +107,9 @@ internal sealed class NativeTrayHost : IDisposable
     /// </summary>
     public NativeTrayHost(
         string? iconPath,
-        string tooltip,
-        string showMainWindowText,
-        string exitText,
+        Func<string, string> translate,
+        Func<CancellationToken, Task<InterceptionSettings>> loadInterceptionSettings,
+        Func<string, bool, CancellationToken, Task<InterceptionSettings>> setInterceptionSetting,
         bool showTrayIcon,
         Action showMainWindow,
         Action exitApplication,
@@ -108,9 +117,10 @@ internal sealed class NativeTrayHost : IDisposable
         TrayHostLogger logger)
     {
         _iconPath = iconPath;
-        _tooltip = tooltip;
-        _showMainWindowText = showMainWindowText;
-        _exitText = exitText;
+        _translate = translate;
+        _tooltip = translate("Tray.Tooltip");
+        _loadInterceptionSettings = loadInterceptionSettings;
+        _setInterceptionSetting = setInterceptionSetting;
         _trayIconVisible = showTrayIcon;
         _showMainWindow = showMainWindow;
         _exitApplication = exitApplication;
@@ -243,13 +253,11 @@ internal sealed class NativeTrayHost : IDisposable
     /// <summary>
     /// Updates localization.
     /// </summary>
-    public void UpdateLocalization(string tooltip, string showMainWindowText, string exitText)
+    public void UpdateLocalization()
     {
         PostWindowAction(() =>
         {
-            _tooltip = tooltip;
-            _showMainWindowText = showMainWindowText;
-            _exitText = exitText;
+            _tooltip = _translate("Tray.Tooltip");
 
             CloseTrayMenu();
 
@@ -263,6 +271,15 @@ internal sealed class NativeTrayHost : IDisposable
             ApplyTrayIconState(ref nid);
             nid.szTip = _tooltip;
             Shell_NotifyIcon(NIM_MODIFY, ref nid);
+        });
+    }
+
+    public void InvalidateInterceptionSettings()
+    {
+        PostWindowAction(() =>
+        {
+            CloseTrayMenu();
+            _interceptionSettings = null;
         });
     }
 
@@ -294,6 +311,8 @@ internal sealed class NativeTrayHost : IDisposable
         }
 
         _disposed = true;
+        _settingsCts.Cancel();
+        _settingsCts.Dispose();
         _windowActions.Clear();
         StopRecovery();
         _pendingBalloonTitle = null;
@@ -408,6 +427,7 @@ internal sealed class NativeTrayHost : IDisposable
 
     private void CloseTrayMenu()
     {
+        _menuGeneration++;
         _fluentMenu?.Dispose();
         _fluentMenu = null;
         if (_trackingClassicMenu) EndMenu();
@@ -426,6 +446,104 @@ internal sealed class NativeTrayHost : IDisposable
         _usesVersion4Callbacks = false;
     }
 
+    private IReadOnlyList<TrayMenuItem> BuildMenuItems()
+    {
+        bool enabled = _interceptionSettings is not null && !_interceptionBusy;
+        return [
+            new(MenuCmdShowMainWindow, _translate("Tray.ShowMainWindow")),
+            new(MenuCmdNewMenuItems, _translate("Tray.InterceptNewMenuItems"), enabled,
+                _interceptionSettings?.NewMenuItems, SeparatorBefore: true),
+            new(MenuCmdOpenWith, _translate("Tray.InterceptOpenWith"), enabled, _interceptionSettings?.OpenWith),
+            new(MenuCmdWpsOpenWith, _translate("Tray.InterceptWpsOpenWith"), enabled, _interceptionSettings?.WpsOpenWith),
+            new(MenuCmdExit, _translate("Tray.ExitFull"), SeparatorBefore: true)
+        ];
+    }
+
+    private void RequestTrayMenu(bool keyboard)
+    {
+        if (_disposed || _closing || _menuLoading || _trackingClassicMenu || _openingMenu) return;
+        CloseTrayMenu();
+        if (_interceptionBusy)
+        {
+            _menuItems = BuildMenuItems();
+            ShowTrayMenu(keyboard: keyboard);
+            return;
+        }
+        _menuLoading = true;
+        int generation = _menuGeneration;
+        var foreground = GetForegroundWindow();
+        _ = LoadTrayMenuAsync(generation, foreground, keyboard, _settingsCts.Token);
+    }
+
+    private async Task LoadTrayMenuAsync(int generation, IntPtr foreground, bool keyboard, CancellationToken token)
+    {
+        InterceptionSettings? settings = null;
+        try { settings = await _loadInterceptionSettings(token); }
+        catch (Exception ex)
+        {
+            await _logger.LogAsync(RuntimeLogLevel.Warning, $"Tray interception settings query failed: {ex.Message}");
+        }
+        PostWindowAction(() =>
+        {
+            _menuLoading = false;
+            if (_closing || generation != _menuGeneration || GetForegroundWindow() != foreground) return;
+            _interceptionSettings = settings;
+            _menuItems = BuildMenuItems();
+            ShowTrayMenu(keyboard: keyboard);
+        });
+    }
+
+    private void ToggleInterception(string name)
+    {
+        if (_interceptionBusy || _interceptionSettings is not { } settings) return;
+        bool enabled = name switch
+        {
+            nameof(InterceptionSettings.NewMenuItems) => !settings.NewMenuItems,
+            nameof(InterceptionSettings.OpenWith) => !settings.OpenWith,
+            nameof(InterceptionSettings.WpsOpenWith) => !settings.WpsOpenWith,
+            _ => throw new ArgumentException("Unknown interception setting.", nameof(name))
+        };
+        _interceptionBusy = true;
+        _ = SetInterceptionAsync(name, enabled, _settingsCts.Token);
+    }
+
+    private async Task SetInterceptionAsync(string name, bool enabled, CancellationToken token)
+    {
+        InterceptionSettings? observed = null;
+        bool failed = false;
+        try { observed = await _setInterceptionSetting(name, enabled, token); }
+        catch (Exception ex)
+        {
+            failed = true;
+            await _logger.LogAsync(RuntimeLogLevel.Warning, $"Tray interception setting update failed: Name={name}, Error={ex.Message}");
+            // The response can be lost after commit. Only query, never resend the mutation.
+            try
+            {
+                observed = await _loadInterceptionSettings(token);
+                failed = name switch
+                {
+                    nameof(InterceptionSettings.NewMenuItems) => observed.NewMenuItems != enabled,
+                    nameof(InterceptionSettings.OpenWith) => observed.OpenWith != enabled,
+                    nameof(InterceptionSettings.WpsOpenWith) => observed.WpsOpenWith != enabled,
+                    _ => true
+                };
+            }
+            catch (Exception queryError)
+            {
+                await _logger.LogAsync(RuntimeLogLevel.Warning, $"Tray interception reconciliation failed: {queryError.Message}");
+            }
+        }
+        PostWindowAction(() =>
+        {
+            CloseTrayMenu();
+            _interceptionSettings = observed;
+            _interceptionBusy = false;
+            if (failed && !_closing)
+                MessageBox(_hwnd, _translate(observed is null ? "Tray.InterceptionUnknown" : "Tray.InterceptionUpdateFailed"),
+                    _tooltip, 0x10);
+        });
+    }
+
     private void ShowTrayMenu(bool classic = false, bool keyboard = false)
     {
         if (_disposed || _closing || _trackingClassicMenu || _openingMenu) return;
@@ -433,8 +551,7 @@ internal sealed class NativeTrayHost : IDisposable
         try
         {
             CloseTrayMenu();
-            bool handled = !classic && FluentTrayMenu.TryOpen(_hwnd, _showMainWindowText, _exitText,
-                MenuCmdShowMainWindow, MenuCmdExit, keyboard, out _fluentMenu);
+            bool handled = !classic && FluentTrayMenu.TryOpen(_hwnd, _menuItems, keyboard, out _fluentMenu);
             if (_disposed || _closing)
             {
                 CloseTrayMenu();
@@ -453,9 +570,12 @@ internal sealed class NativeTrayHost : IDisposable
         uint result = 0;
         try
         {
-            if (!AppendMenu(menu, MF_STRING, (UIntPtr)MenuCmdShowMainWindow, _showMainWindowText)
-                || !AppendMenu(menu, MF_SEPARATOR, UIntPtr.Zero, null)
-                || !AppendMenu(menu, MF_STRING, (UIntPtr)MenuCmdExit, _exitText)) return;
+            foreach (var item in _menuItems)
+            {
+                if (item.SeparatorBefore && !AppendMenu(menu, MF_SEPARATOR, UIntPtr.Zero, null)) return;
+                uint flags = MF_STRING | (item.Enabled ? 0u : 0x3u) | (item.Checked == true ? 0x8u : 0u);
+                if (!AppendMenu(menu, flags, (UIntPtr)item.Command, item.Label)) return;
+            }
             SetForegroundWindow(_hwnd);
             _trackingClassicMenu = true;
             result = TrackPopupMenu(menu,
@@ -540,7 +660,7 @@ internal sealed class NativeTrayHost : IDisposable
             // raw release must not enqueue another open for the same gesture.
             if (code == WM_CONTEXTMENU || (code == WM_RBUTTONUP && !_usesVersion4Callbacks))
             {
-                ShowTrayMenu(keyboard: code == WM_CONTEXTMENU);
+                RequestTrayMenu(keyboard: code == WM_CONTEXTMENU);
                 return IntPtr.Zero;
             }
 
@@ -570,6 +690,15 @@ internal sealed class NativeTrayHost : IDisposable
                     _showMainWindow();
                     return IntPtr.Zero;
 
+                case MenuCmdNewMenuItems:
+                    ToggleInterception(nameof(InterceptionSettings.NewMenuItems));
+                    return IntPtr.Zero;
+                case MenuCmdOpenWith:
+                    ToggleInterception(nameof(InterceptionSettings.OpenWith));
+                    return IntPtr.Zero;
+                case MenuCmdWpsOpenWith:
+                    ToggleInterception(nameof(InterceptionSettings.WpsOpenWith));
+                    return IntPtr.Zero;
                 case MenuCmdExit:
                     _exitApplication();
                     return IntPtr.Zero;
@@ -845,6 +974,12 @@ internal sealed class NativeTrayHost : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool EndMenu();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBox(IntPtr hwnd, string text, string caption, uint type);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr CreatePopupMenu();

@@ -45,6 +45,8 @@ IE MenuExt 是旧浏览器机制，不是现代扩展管理。Service HKCU、Dra
 
 Installer 的 WPS 审核与 regular baseline 独立，首次/reset 采纳当前项（含零项）后再识别新项；语义见[状态](state-and-monitoring.md)。不自动删除 WPS key，不用 ShellNew order lock 修复关联。Portable 不提供审批，但普通文档图标修复可用。
 
+Installer 设置页的“WPS 打开方式篡改拦截”对应 `InterceptionSettings.WpsOpenWith`，控制现有 WPS/Office 合成项检测与审核提示，范围含关联、图标和 ShellNew 异常，**不是默认关联的自动修复或物理阻写**。关闭时不运行检测、返回空 WPS 队列，持久审核/基准和图标恢复记录保留；重新开启继续原有基准比较。普通图标修复不受此开关控制。偏好保存见[状态与监控](state-and-monitoring.md#installer-拦截设置)。
+
 ### 文档图标修复
 
 ShellNew 页 `SetDocumentIconRepair` 显式一次性修复，由 [DocumentIconRepairMutation](../ContextMenuMgr.Core/Services/DocumentIconRepairMutation.cs) 执行：只对认证用户 Office ProgID DefaultIcon 白名单，确认机器有有效 Office 图标来源，先持久保存用户 WPS 覆盖的精确默认值/类型，再删除该用户覆盖，使 merged Classes 继承机器 Office 图标。已有正常/其它自定义图标不改，无覆盖可保存空清单。

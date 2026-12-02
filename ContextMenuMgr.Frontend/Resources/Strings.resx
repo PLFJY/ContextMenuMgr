@@ -1743,4 +1743,10 @@ Continue anyway? (Not recommended)</value>
   <data name="PortableServiceStopFailed" xml:space="preserve">
     <value>Portable could not verify that the Windows Service is stopped. Windows reported: {0}</value>
   </data>
+  <data name="Settings.InterceptNewMenuItems" xml:space="preserve"><value>Intercept new menu items</value></data>
+  <data name="Settings.InterceptNewMenuItems.Description" xml:space="preserve"><value>Automatically disable new menu items detected while the service is running and submit them for review. Turning this off keeps existing reviews and disabled items.</value></data>
+  <data name="Settings.InterceptOpenWith" xml:space="preserve"><value>Intercept Open With registrations</value></data>
+  <data name="Settings.InterceptOpenWith.Description" xml:space="preserve"><value>Pause or resume automatic isolation and authorized protection of Applications registrations. Existing reviews and protection rules are retained.</value></data>
+  <data name="Settings.InterceptWpsOpenWith" xml:space="preserve"><value>Detect WPS Open With tampering</value></data>
+  <data name="Settings.InterceptWpsOpenWith.Description" xml:space="preserve"><value>Detect new WPS/Office association, icon and New-menu findings for review. This does not automatically change default apps; turning it off retains review records.</value></data>
 </root>

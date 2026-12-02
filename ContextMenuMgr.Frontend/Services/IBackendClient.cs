@@ -76,6 +76,10 @@ public interface IBackendClient : IAsyncDisposable
         string commandText,
         CancellationToken cancellationToken);
 
+    Task<InterceptionSettings> GetInterceptionSettingsAsync(CancellationToken cancellationToken);
+
+    Task<InterceptionSettings> SetInterceptionSettingAsync(string name, bool enabled, CancellationToken cancellationToken);
+
     Task<RegistryProtectionState> GetRegistryProtectionSettingAsync(CancellationToken cancellationToken);
 
     Task<RegistryProtectionState> SetRegistryProtectionSettingAsync(bool enable, CancellationToken cancellationToken);

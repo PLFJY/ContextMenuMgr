@@ -47,6 +47,12 @@ FrontendAutostartLauncher 优先 active console、再 active/connected Session�
 
 [NativeTrayHost](../ContextMenuMgr.TrayHost/NativeTrayHost.cs) 仅 Win32/PInvoke，隐藏窗口线程串行处理 PostMessage、Shell_NotifyIcon 和 TaskbarCreated。隐藏图标不退出进程，仍接收通知/点击激活；不得引入 Windows App SDK、WinUI、AppNotificationManager 或 packaged activation。
 
+托盘菜单按“打开 / 三个拦截开关 / 退出”分组；`TrayMenuItem` 是自绘和原生菜单共用的单次快照，保存命令、译文、Enabled、nullable Checked 和分隔线位置。`TrayMenuLayout` 按真实行数计算勾选槽、行坐标、分隔线与命中区域，动画沿用同一坐标；自绘键盘导航跳过禁用行，原生回退使用 checked/disabled flags，不能只给其中一种菜单接入开关。
+
+打开菜单前通过认证 Pipe 异步查询 `GetInterceptionSettings`，共两秒预算；不阻塞隐藏窗口消息循环，不加轮询。查询失败/旧服务缺 DTO 时三项无可用状态并禁用，打开/退出仍可操作。请求期间取消菜单、切语言、Explorer 重建、关闭或前台窗口改变后，不显示迟到菜单。点击按所见状态提交单项 `SetInterceptionSetting`，十秒预算，提交期间禁止重复修改；响应失败仅重新查询一次，确认目标值则视为已完成，确认旧值或仍未知时用本地化 Win32 MessageBox 提示，详细错误记 TrayHost 日志。重新打开菜单再 fresh query，不盲重试写入；隐藏图标通知链不受影响。
+
+三个开关和设置页共用 Service 全局持久偏好，不读写 TrayHost 自己的设置镜像，不经 UAC、不直接操作注册表、不启动第三方 COM。成功提交后服务广播 `InterceptionSettingsChanged`，前端设置页串行重新查询，托盘关闭已打开菜单并使快照失效，下次打开 fresh query，避免采用迟到通知 payload；开关实际控制范围由[状态与监控](state-and-monitoring.md#installer-拦截设置)维护。托盘的通知激活仍指向审批页，设置失败提示不占用审批气泡上下文。
+
 菜单入口按 `NIM_SETVERSION` 的实际返回分流：成功协商 `NOTIFYICON_VERSION_4` 时使用 `WM_CONTEXTMENU`，不再把同一次手势的 `WM_RBUTTONUP` 当作第二次打开；协商失败才使用旧鼠标抬起路径。Explorer 重建或移除图标清除该协议状态，新注册后重新协商；不依赖延迟防抖，真正的下一次右键仍可立即打开。
 
 [FluentTrayMenu](../ContextMenuMgr.TrayHost/FluentTrayMenu.cs) 仅在打开时创建一个独立 popup HWND、字体、内存 DC 与位图；复用上述阻塞消息循环，不创建线程或轮询；仅入场动画期间使用一个短时 UI 消息 timer，结束、取消或失败即撤销，关闭后不保留。关闭先释放 capture/HWND，恢复 DC 原对象并释放自有 GDI 资源，再 PostMessage 原命令。语言更新、Explorer 重建、失活、主题/显示/DPI 变化及关闭均取消菜单；owner 窗口样式和进程 DPI 默认值保持不变，仅 popup 创建期间临时切换线程 DPI context 并恢复。

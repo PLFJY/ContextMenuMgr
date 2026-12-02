@@ -1,4 +1,6 @@
-﻿namespace ContextMenuMgr.Backend.Services;
+﻿using ContextMenuMgr.Contracts;
+
+namespace ContextMenuMgr.Backend.Services;
 
 /// <summary>
 /// Represents the backend Protection Settings.
@@ -9,4 +11,6 @@ public sealed class BackendProtectionSettings
     /// Gets or sets the lock New Context Menu Items.
     /// </summary>
     public bool LockNewContextMenuItems { get; set; }
+
+    public InterceptionSettings Interception { get; set; } = new();
 }

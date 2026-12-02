@@ -128,6 +128,44 @@
                     FontSize="20"
                     FontWeight="SemiBold"
                     Text="{Binding ProtectionTitle}" />
+                <StackPanel
+                    HorizontalAlignment="Left"
+                    IsEnabled="{Binding IsInterceptionSettingsEnabled}"
+                    Visibility="{Binding IsInterceptionSettingsVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ui:ToggleSwitch
+                        Margin="0,16,0,0"
+                        Command="{Binding ToggleInterceptionCommand}"
+                        CommandParameter="NewMenuItems"
+                        Content="{Binding InterceptNewMenuItemsLabel}"
+                        IsChecked="{Binding InterceptNewMenuItems, Mode=OneWay}" />
+                    <ui:TextBlock
+                        Margin="0,8,0,0"
+                        Opacity="0.72"
+                        Text="{Binding InterceptNewMenuItemsDescription}"
+                        TextWrapping="Wrap" />
+                    <ui:ToggleSwitch
+                        Margin="0,16,0,0"
+                        Command="{Binding ToggleInterceptionCommand}"
+                        CommandParameter="OpenWith"
+                        Content="{Binding InterceptOpenWithLabel}"
+                        IsChecked="{Binding InterceptOpenWith, Mode=OneWay}" />
+                    <ui:TextBlock
+                        Margin="0,8,0,0"
+                        Opacity="0.72"
+                        Text="{Binding InterceptOpenWithDescription}"
+                        TextWrapping="Wrap" />
+                    <ui:ToggleSwitch
+                        Margin="0,16,0,0"
+                        Command="{Binding ToggleInterceptionCommand}"
+                        CommandParameter="WpsOpenWith"
+                        Content="{Binding InterceptWpsOpenWithLabel}"
+                        IsChecked="{Binding InterceptWpsOpenWith, Mode=OneWay}" />
+                    <ui:TextBlock
+                        Margin="0,8,0,0"
+                        Opacity="0.72"
+                        Text="{Binding InterceptWpsOpenWithDescription}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
                 <Grid Margin="0,12,0,0">
                     <ui:Flyout IsOpen="{Binding IsRegistryProtectionWarningFlyoutOpen, Mode=TwoWay}" Placement="Top">
                         <StackPanel Width="340">
@@ -149,8 +187,8 @@
                                     Appearance="Primary"
                                     Command="{Binding ConfirmRegistryProtectionWarningCommand}"
                                     Content="{Binding RegistryProtectionWarningConfirmText}"
-                                    IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}"
-                                    Icon="{ui:SymbolIcon Symbol=Checkmark24}" />
+                                    Icon="{ui:SymbolIcon Symbol=Checkmark24}"
+                                    IsEnabled="{Binding IsRegistryProtectionInteractionEnabled}" />
                                 <ui:Button
                                     Appearance="Secondary"
                                     Command="{Binding CloseRegistryProtectionWarningFlyoutCommand}"

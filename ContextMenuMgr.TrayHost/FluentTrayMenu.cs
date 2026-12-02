@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace ContextMenuMgr.TrayHost;
 
-/// <summary>A short-lived, message-driven popup for the two tray commands. All calls run on the tray thread.</summary>
+/// <summary>A short-lived, message-driven popup for tray commands and checked preferences. All calls run on the tray thread.</summary>
 internal sealed class FluentTrayMenu : IDisposable
 {
     internal const int ClassicMenuMessage = 0x8000 + 2;
@@ -14,8 +14,7 @@ internal sealed class FluentTrayMenu : IDisposable
     private static FluentTrayMenu? _current;
     private static bool _registered;
     private readonly nint _owner;
-    private readonly string[] _labels;
-    private readonly int[] _commands;
+    private readonly IReadOnlyList<TrayMenuItem> _items;
     private nint _window, _font, _buffer, _bitmap, _oldBitmap;
     private TrayMenuLayout _layout;
     private TrayMenuFrame _frame;
@@ -28,16 +27,15 @@ internal sealed class FluentTrayMenu : IDisposable
     private bool _closed, _ready, _painting, _bufferDirty = true, _opening = true;
     internal bool NeedsClassicFallback { get; private set; }
 
-    private FluentTrayMenu(nint owner, string open, string exit, int openCommand, int exitCommand)
+    private FluentTrayMenu(nint owner, IReadOnlyList<TrayMenuItem> items)
     {
         _owner = owner;
-        _labels = [open, exit];
-        _commands = [openCommand, exitCommand];
+        _items = items;
     }
 
     // No menu HWND, GDI resource, watcher, or instance exists before this call.
     // True also consumes a cancellation during opening; only failure requests the classic fallback.
-    internal static bool TryOpen(nint owner, string open, string exit, int openCommand, int exitCommand,
+    internal static bool TryOpen(nint owner, IReadOnlyList<TrayMenuItem> items,
         bool keyboard, out FluentTrayMenu? menu)
     {
         menu = null;
@@ -47,7 +45,7 @@ internal sealed class FluentTrayMenu : IDisposable
             return false;
 
         if (_current is not null) return false;
-        var candidate = new FluentTrayMenu(owner, open, exit, openCommand, exitCommand);
+        var candidate = new FluentTrayMenu(owner, items);
         menu = candidate; // Publish ownership before USER32 can reenter the tray owner during opening.
         nint previousDpi = SetThreadDpiAwarenessContext(-4); // Only popup creation; never changes owner/process DPI.
         try
@@ -125,15 +123,16 @@ internal sealed class FluentTrayMenu : IDisposable
             if (oldFont == 0 || oldFont == -1) return false;
             try
             {
-                foreach (string label in _labels)
+                foreach (var item in _items)
                 {
+                    var label = item.Label;
                     if (!GetTextExtentPoint32(dc, label, label.Length, out Size size)) return false;
                     textWidth = Math.Max(textWidth, size.Width);
                     textHeight = Math.Max(textHeight, size.Height);
                 }
             }
             finally { SelectObject(dc, oldFont); }
-            _layout = TrayMenuLayout.Create(dpi, textWidth, textHeight);
+            _layout = TrayMenuLayout.Create(dpi, textWidth, textHeight, _items);
             // Native menus supply scrolling/accessibility if text cannot fit this work area.
             if (!_layout.Fits(monitor.Work.Left, monitor.Work.Top, monitor.Work.Right, monitor.Work.Bottom))
                 return false;
@@ -242,6 +241,7 @@ internal sealed class FluentTrayMenu : IDisposable
 
     private void Select(int index)
     {
+        if (index >= 0 && !_items[index].Enabled) index = -1;
         if (_selected == index) return;
         _selected = index;
         Invalidate();
@@ -253,10 +253,21 @@ internal sealed class FluentTrayMenu : IDisposable
         if (!_closed) InvalidateRect(_window, 0, false);
     }
 
+    private void MoveSelection(int direction, bool fromEdge = false)
+    {
+        int index = fromEdge || _selected < 0 ? (direction > 0 ? -1 : 0) : _selected;
+        for (int count = 0; count < _items.Count; count++)
+        {
+            index = (index + direction + _items.Count) % _items.Count;
+            if (_items[index].Enabled) { Select(index); return; }
+        }
+        Select(-1);
+    }
+
     private void Activate()
     {
-        if (_closed || _selected < 0) return;
-        int command = _commands[_selected];
+        if (_closed || _selected < 0 || !_items[_selected].Enabled) return;
+        int command = _items[_selected].Command;
         Dispose(); // No native resources/capture remain when the owner runs a command.
         PostMessage(_owner, 0x111, command, 0);
     }
@@ -327,10 +338,10 @@ internal sealed class FluentTrayMenu : IDisposable
                 if (_closed) return 0;
                 switch ((int)wParam)
                 {
-                    case 0x26: Select(_selected < 0 ? 1 : 1 - _selected); break;
-                    case 0x28: Select(_selected < 0 ? 0 : 1 - _selected); break;
-                    case 0x24: Select(0); break;
-                    case 0x23: Select(1); break;
+                    case 0x26: MoveSelection(-1); break;
+                    case 0x28: MoveSelection(1); break;
+                    case 0x24: MoveSelection(1, fromEdge: true); break;
+                    case 0x23: MoveSelection(-1, fromEdge: true); break;
                     case 0x0D: case 0x20: Activate(); break;
                     case 0x1B: Dispose(); break;
                 }
@@ -408,9 +419,17 @@ internal sealed class FluentTrayMenu : IDisposable
                 throw new InvalidOperationException("Content clipping failed.");
             SetBkMode(_buffer, 1);
             SetTextColor(_buffer, _foreground);
-            for (int index = 0; index < 2; index++)
+            for (int index = 0; index < _items.Count; index++)
             {
-                int top = _layout.Padding + index * (_layout.ItemHeight + _layout.Separator) + _frame.ContentOffset;
+                int top = _layout.ItemTops[index] + _frame.ContentOffset;
+                var item = _items[index];
+                if (item.SeparatorBefore)
+                {
+                    SetDCPenColor(_buffer, _border);
+                    int separatorY = top - _layout.Separator / 2;
+                    MoveToEx(_buffer, _layout.Padding + _layout.Inset, separatorY, 0);
+                    LineTo(_buffer, _layout.Width - _layout.Padding - _layout.Inset, separatorY);
+                }
                 if (_selected == index)
                 {
                     uint fill = _pressed == index ? _down : _hover;
@@ -419,15 +438,22 @@ internal sealed class FluentTrayMenu : IDisposable
                     if (!RoundRect(_buffer, _layout.Padding, top, _layout.Width - _layout.Padding, top + _layout.ItemHeight, 2 * _layout.Radius, 2 * _layout.Radius))
                         throw new InvalidOperationException("Selection drawing failed.");
                 }
-                var text = new Rect { Left = _layout.Padding + _layout.Inset, Top = top,
+                uint textColor = item.Enabled ? _foreground : _border;
+                SetTextColor(_buffer, textColor);
+                if (item.Checked == true)
+                {
+                    SetDCPenColor(_buffer, textColor);
+                    int x = _layout.Padding + _layout.Inset, y = top + _layout.ItemHeight / 2;
+                    int step = Math.Max(2, _layout.CheckWidth / 6);
+                    MoveToEx(_buffer, x, y, 0);
+                    LineTo(_buffer, x + step, y + step);
+                    LineTo(_buffer, x + 3 * step, y - step);
+                }
+                var text = new Rect { Left = _layout.Padding + _layout.Inset + _layout.CheckWidth, Top = top,
                     Right = _layout.Width - _layout.Padding - _layout.Inset, Bottom = top + _layout.ItemHeight };
-                if (DrawText(_buffer, _labels[index], -1, ref text, 0x20 | 0x4 | 0x800) == 0)
+                if (DrawText(_buffer, item.Label, -1, ref text, 0x20 | 0x4 | 0x800) == 0)
                     throw new InvalidOperationException("DrawText failed."); // DT_SINGLELINE | VCENTER | NOPREFIX
             }
-            SetDCPenColor(_buffer, _border);
-            int separatorY = _layout.Padding + _layout.ItemHeight + _layout.Separator / 2 + _frame.ContentOffset;
-            MoveToEx(_buffer, _layout.Padding + _layout.Inset, separatorY, 0);
-            LineTo(_buffer, _layout.Width - _layout.Padding - _layout.Inset, separatorY);
         }
         finally
         {

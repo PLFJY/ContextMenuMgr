@@ -41,6 +41,12 @@ Modified 只比较实际开关与明确 DesiredEnabled；desired=null 不从 obs
 
 用户 Delete 的恢复记录不属活动身份；原 key 真正重现时旧恢复记录/备份清理，作为未知 Added，不产生新的 Reappeared 状态机；已发布旧 Reappeared 数据仍可读。FileTypes 物理批量删除用独立路径 Id，旧备份与外部重建冲突不覆盖，不把“state deleted、物理又出现”核对为成功。
 
+## Installer 拦截设置
+
+Installer 设置页提供 `InterceptionSettings.NewMenuItems`、`OpenWith`、`WpsOpenWith` 三个独立开关，默认均为 true；旧 `backend-protection-settings.json` 缺字段时保持原有启用行为。偏好是 Service 全局设置，通过认证 Pipe 的 `GetInterceptionSettings` / `SetInterceptionSetting` 查询或逐项修改，不从前端本地镜像推断。TrayHost 菜单使用相同命令；成功提交后服务广播 `InterceptionSettingsChanged` 仅作失效通知，不广播旧值快照，设置页据此 fresh query。托盘交互和超时处理见[生命周期](runtime-lifecycle.md#trayhost-与通知)。与 ACL `LockNewContextMenuItems` 共用文件和转换 gate，写后重新加载核实，防止并发设置互相覆盖；普通状态 reset 不重置偏好，软件设置 reset 将三项恢复默认。
+
+`NewMenuItems=false` 只停止新运行时菜单项的自动隔离/送审，继续更新内存观察基准；关闭期间已观察项不会在重新开启时补隔离。已有审核、禁用状态及已知关→开的纠偏保留。隔离执行前再次检查偏好，关闭后放弃尚未开始的隔离，不发送虚假拦截通知。已经开始的 mutation 可完成，不以开关提交代表在途 mutation 已取消。OpenWith 与 WPS 的不同边界分别见 [OpenWith](openwith.md#service-监控与审核)和 [SpecialMenu](special-menus.md#wps-与-microsoft-office)。这些开关不操作物理 ACL，也不替代 Registry Write Protection；Portable 不显示且本地 transport 不开放命令。
+
 ## Service 调度与审核
 
 [ContextMenuRegistryMonitor](../ContextMenuMgr.Backend/Services/ContextMenuRegistryMonitor.cs) 默认每轮结束后等五秒。启动先读原始快照建立 knownItems，不先 reconcile；消费 SuppressNextDetection。登录/解锁/连接或 SID 改变重建内存基准，可见数明显不足时延后，避免 hive 未就绪制造新增洪泛。无用户时保留原基准，不清理/纠偏。

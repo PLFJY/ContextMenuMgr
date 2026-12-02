@@ -483,6 +483,19 @@ internal sealed class BackendClient : IBackendClient
         return response.ShellSubMenuItem;
     }
 
+    public async Task<InterceptionSettings> GetInterceptionSettingsAsync(CancellationToken cancellationToken)
+    {
+        var response = await SendRequestAsync(new PipeRequest { Command = PipeCommand.GetInterceptionSettings }, cancellationToken);
+        return response.InterceptionSettings ?? throw new InvalidOperationException("The backend did not report interception settings.");
+    }
+
+    public async Task<InterceptionSettings> SetInterceptionSettingAsync(string name, bool enabled, CancellationToken cancellationToken)
+    {
+        var response = await SendRequestAsync(new PipeRequest { Command = PipeCommand.SetInterceptionSetting,
+            ScopeValue = name, Enable = enabled }, cancellationToken);
+        return response.InterceptionSettings ?? throw new InvalidOperationException("The backend did not report interception settings.");
+    }
+
     /// <summary>
     /// Gets registry Protection Setting Async.
     /// </summary>

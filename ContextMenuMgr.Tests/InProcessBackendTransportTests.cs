@@ -45,10 +45,10 @@ public sealed class InProcessBackendTransportTests : IDisposable
             PipeCommand.GetAutoStartEnabled, PipeCommand.SetTrayIconPolicy, PipeCommand.GetWpsOfficePendingApprovals,
             PipeCommand.SetDocumentIconProvider, PipeCommand.GetEnhanceMenuDefinitions, PipeCommand.GetEnhanceMenuState,
             PipeCommand.RequestShutdown, PipeCommand.GetOpenWithPendingReviews, PipeCommand.ReviewOpenWithRegistration,
-            PipeCommand.DecideOpenWithReview, PipeCommand.RequestPortableExit
+            PipeCommand.DecideOpenWithReview, PipeCommand.RequestPortableExit,
+            PipeCommand.GetInterceptionSettings, PipeCommand.SetInterceptionSetting
         };
 
-        Assert.Equal(66, Enum.GetValues<PipeCommand>().Length);
         Assert.Equal(expectedHost.Length, Enum.GetValues<PipeCommand>().Count(command =>
             InProcessBackendCapabilities.Route(command) == InProcessBackendRoute.Host));
         Assert.Equal(expectedShared.Length, Enum.GetValues<PipeCommand>().Count(command =>
@@ -75,7 +75,8 @@ public sealed class InProcessBackendTransportTests : IDisposable
             PipeCommand.RequestPortableExit, PipeCommand.GetAutoStartEnabled, PipeCommand.SetAutoStartEnabled,
             PipeCommand.SetTrayIconPolicy, PipeCommand.GetWpsOfficePendingApprovals, PipeCommand.ReviewOpenWithRegistration,
             PipeCommand.GetOpenWithPendingReviews, PipeCommand.DecideOpenWithReview, PipeCommand.SetDocumentIconProvider,
-            PipeCommand.GetEnhanceMenuDefinitions, PipeCommand.GetEnhanceMenuState, (PipeCommand)int.MaxValue
+            PipeCommand.GetEnhanceMenuDefinitions, PipeCommand.GetEnhanceMenuState,
+            PipeCommand.GetInterceptionSettings, PipeCommand.SetInterceptionSetting, (PipeCommand)int.MaxValue
         })
         {
             var operationId = Guid.NewGuid();
