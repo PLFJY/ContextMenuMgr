@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Remove="ContextMenuMgr.TrayHost.csproj.lscache" />
+    <EmbeddedResource Include="Notices\Microsoft-UI-Xaml-LICENSE.MIT" LogicalName="ContextMenuMgr.TrayHost.Notices.Microsoft-UI-Xaml-LICENSE.MIT" />
   </ItemGroup>
 
   <ItemGroup>

@@ -47,6 +47,16 @@ FrontendAutostartLauncher 优先 active console、再 active/connected Session�
 
 [NativeTrayHost](../ContextMenuMgr.TrayHost/NativeTrayHost.cs) 仅 Win32/PInvoke，隐藏窗口线程串行处理 PostMessage、Shell_NotifyIcon 和 TaskbarCreated。隐藏图标不退出进程，仍接收通知/点击激活；不得引入 Windows App SDK、WinUI、AppNotificationManager 或 packaged activation。
 
+菜单入口按 `NIM_SETVERSION` 的实际返回分流：成功协商 `NOTIFYICON_VERSION_4` 时使用 `WM_CONTEXTMENU`，不再把同一次手势的 `WM_RBUTTONUP` 当作第二次打开；协商失败才使用旧鼠标抬起路径。Explorer 重建或移除图标清除该协议状态，新注册后重新协商；不依赖延迟防抖，真正的下一次右键仍可立即打开。
+
+[FluentTrayMenu](../ContextMenuMgr.TrayHost/FluentTrayMenu.cs) 仅在打开时创建一个独立 popup HWND、字体、内存 DC 与位图；复用上述阻塞消息循环，不创建线程或轮询；仅入场动画期间使用一个短时 UI 消息 timer，结束、取消或失败即撤销，关闭后不保留。关闭先释放 capture/HWND，恢复 DC 原对象并释放自有 GDI 资源，再 PostMessage 原命令。语言更新、Explorer 重建、失活、主题/显示/DPI 变化及关闭均取消菜单；owner 窗口样式和进程 DPI 默认值保持不变，仅 popup 创建期间临时切换线程 DPI context 并恢复。
+
+打开时读取当前用户主题及 accessibility 状态，按目标显示器 DPI 测量字体/译文，由 [TrayMenuLayout](../ContextMenuMgr.TrayHost/TrayMenuLayout.cs) 布局并限制在该显示器 work area；键盘调用优先取托盘图标 bounds，鼠标取物理光标位置。纯色背景与 GDI 绘制，DWM 圆角/边框/阴影是可选增强。 高对比度、SPI 屏幕阅读器、尺寸不足或初始化/绘制失败使用按需创建且退出即销毁的原生 TrackPopupMenu；custom popup 收到 client/UIA 的 WM_GETOBJECT 也关闭并转原生菜单（Narrator 不保证设置 SPI 标志）。不实现自定义 accessibility provider，真实 Narrator/第三方辅助技术、混合 DPI 与 Windows 10/11 仍须交互验收；进程级 GDI/theme/JIT 缓存不等于菜单拥有资源，应分别测量。
+
+显示前完成首帧离屏绘制；WM_ERASEBKGND、WM_PAINT 与 WM_PRINTCLIENT 共用当前 viewport 缓冲，只有内容/交互或动画几何变化才重画。菜单不使用 `AnimateWindow`。动画参数取自 WinUI [MenuPopupThemeTransition](https://github.com/microsoft/microsoft-ui-xaml/blob/565adfeba6d2b6efba8bd23d9f4a8badb35b3b52/dxaml/xcp/dxaml/lib/LayoutTransition_partial.cpp)：初始高度 50%、250 ms、`cubic-bezier(0,0,0,1)`，内容按半高平移并裁剪，文字不缩放，背景/边框随 viewport 伸展；83 ms 是源码中 overlay/退出的透明度时间，不作为主菜单淡入。几何与命中统一由 [TrayMenuMotion](../ContextMenuMgr.TrayHost/TrayMenuMotion.cs) 计算；MIT notice 位于 TrayHost 的 Notices 并嵌入程序集。
+
+设计约束：系统允许 client/menu animation 时，popup 自己的 `WM_TIMER` 按单调时钟推进，UI 忙时直接采用当前时间进度，不累计帧延长动画；不建立第二消息循环，不改全局 timer resolution。用户已允许仅入场期间的短时 timer；完成、取消、销毁和绘制失败均先 `KillTimer`，申请失败则立即显示完整菜单。向上展开固定下沿，向下展开固定上沿，单个 HWND 的实际矩形与 GDI 边框同步变化，DWM 装饰跟随该矩形且关闭隐式系统过渡；不使用独立 `CS_DROPSHADOW`。键盘导航可直接结束入场并操作最终布局，Escape/失活/设置变化/owner 关闭直接取消；不会等待 250 ms 才处理 Pipe 控制或用户输入。无 UI 框架或常驻动画服务，真实桌面圆角/阴影及系统版本差异仍需交互验收。
+
 Backend → Pipe notification → 用户 TrayHost → Shell_NotifyIcon 气泡 → Frontend control Pipe/用户进程启动。只缓存最新尚未成功提交的一条；NIM_MODIFY=true 即清投递缓存，只证明 Shell 接受，不证明显示。注册/提交失败同线程 timer 每秒至多额外五次，耗尽/建 timer 失败丢弃；恢复期间 TaskbarCreated 不重置预算，也不重放已提交通知。
 
 点击上下文只在成功提交时设置，Explorer 重启不清它。只有 NIN_BALLOONUSERCLICK 走通知激活；普通鼠标/键盘托盘选择打开主窗口。Win32 回调仅标识图标，不能区分重叠气泡的项目，常规/OpenWith 审核统一打开当前 Approvals，不猜最近 itemId。OpenWith 通知严格同 SID，diagnostic/空计数不造审批，见 [OpenWith](openwith.md)。

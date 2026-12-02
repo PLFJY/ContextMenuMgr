@@ -23,6 +23,7 @@ internal sealed class NativeTrayHost : IDisposable
 
     private const int WM_LBUTTONUP = 0x0202;
     private const int WM_RBUTTONUP = 0x0205;
+    private const int WM_CONTEXTMENU = 0x007B;
 
     private const uint NIF_MESSAGE = 0x00000001;
     private const uint NIF_ICON = 0x00000002;
@@ -74,11 +75,15 @@ internal sealed class NativeTrayHost : IDisposable
     private readonly string? _iconPath;
 
     private IntPtr _hwnd;
-    private IntPtr _menu;
+    private FluentTrayMenu? _fluentMenu;
+    private bool _trackingClassicMenu;
+    private bool _openingMenu;
+    private bool _closing;
     private readonly uint _taskbarCreatedMessage;
     private bool _initialized;
     private volatile bool _disposed;
     private bool _trayIconAdded;
+    private bool _usesVersion4Callbacks;
     private bool _trayIconVisible;
     private bool _hasPendingNotificationClick;
     private int _recoveryRetriesRemaining;
@@ -153,8 +158,6 @@ internal sealed class NativeTrayHost : IDisposable
         }
 
         TryAllowDarkModeForWindow(_hwnd, true);
-
-        RebuildMenu();
 
         BeginRecovery();
 
@@ -248,7 +251,7 @@ internal sealed class NativeTrayHost : IDisposable
             _showMainWindowText = showMainWindowText;
             _exitText = exitText;
 
-            RebuildMenu();
+            CloseTrayMenu();
 
             if (!_trayIconAdded)
             {
@@ -299,11 +302,7 @@ internal sealed class NativeTrayHost : IDisposable
 
         RemoveTrayIcon();
 
-        if (_menu != IntPtr.Zero)
-        {
-            DestroyMenu(_menu);
-            _menu = IntPtr.Zero;
-        }
+        CloseTrayMenu();
 
         if (_hwnd != IntPtr.Zero)
         {
@@ -328,12 +327,13 @@ internal sealed class NativeTrayHost : IDisposable
                 DestroyIcon(nid.hIcon);
             }
             _trayIconAdded = false;
+            _usesVersion4Callbacks = false;
             return;
         }
 
         _trayIconAdded = true;
         nid.uVersion = NOTIFYICON_VERSION_4;
-        Shell_NotifyIcon(NIM_SETVERSION, ref nid);
+        _usesVersion4Callbacks = Shell_NotifyIcon(NIM_SETVERSION, ref nid);
 
         if (nid.hIcon != IntPtr.Zero)
         {
@@ -406,23 +406,11 @@ internal sealed class NativeTrayHost : IDisposable
         }
     }
 
-    private void RebuildMenu()
+    private void CloseTrayMenu()
     {
-        if (_menu != IntPtr.Zero)
-        {
-            DestroyMenu(_menu);
-            _menu = IntPtr.Zero;
-        }
-
-        _menu = CreatePopupMenu();
-        if (_menu == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("CreatePopupMenu failed.");
-        }
-
-        AppendMenu(_menu, MF_STRING, (UIntPtr)MenuCmdShowMainWindow, _showMainWindowText);
-        AppendMenu(_menu, MF_SEPARATOR, UIntPtr.Zero, null);
-        AppendMenu(_menu, MF_STRING, (UIntPtr)MenuCmdExit, _exitText);
+        _fluentMenu?.Dispose();
+        _fluentMenu = null;
+        if (_trackingClassicMenu) EndMenu();
     }
 
     private void RemoveTrayIcon()
@@ -435,32 +423,53 @@ internal sealed class NativeTrayHost : IDisposable
         var nid = CreateBaseNotifyIconData();
         Shell_NotifyIcon(NIM_DELETE, ref nid);
         _trayIconAdded = false;
+        _usesVersion4Callbacks = false;
     }
 
-    private void ShowTrayMenu()
+    private void ShowTrayMenu(bool classic = false, bool keyboard = false)
     {
-        if (!GetCursorPos(out POINT pt))
+        if (_disposed || _closing || _trackingClassicMenu || _openingMenu) return;
+        _openingMenu = true;
+        try
         {
-            return;
+            CloseTrayMenu();
+            bool handled = !classic && FluentTrayMenu.TryOpen(_hwnd, _showMainWindowText, _exitText,
+                MenuCmdShowMainWindow, MenuCmdExit, keyboard, out _fluentMenu);
+            if (_disposed || _closing)
+            {
+                CloseTrayMenu();
+                return;
+            }
+            if (!handled) ShowClassicTrayMenu();
         }
+        finally { _openingMenu = false; }
+    }
 
-        SetForegroundWindow(_hwnd);
-
-        uint result = TrackPopupMenu(
-            _menu,
-            TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD,
-            pt.X,
-            pt.Y,
-            0,
-            _hwnd,
-            IntPtr.Zero);
-
+    private void ShowClassicTrayMenu()
+    {
+        if (!GetCursorPos(out POINT pt)) return;
+        IntPtr menu = CreatePopupMenu();
+        if (menu == IntPtr.Zero) return;
+        uint result = 0;
+        try
+        {
+            if (!AppendMenu(menu, MF_STRING, (UIntPtr)MenuCmdShowMainWindow, _showMainWindowText)
+                || !AppendMenu(menu, MF_SEPARATOR, UIntPtr.Zero, null)
+                || !AppendMenu(menu, MF_STRING, (UIntPtr)MenuCmdExit, _exitText)) return;
+            SetForegroundWindow(_hwnd);
+            _trackingClassicMenu = true;
+            result = TrackPopupMenu(menu,
+                TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD,
+                pt.X, pt.Y, 0, _hwnd, IntPtr.Zero);
+        }
+        finally
+        {
+            _trackingClassicMenu = false;
+            DestroyMenu(menu);
+        }
         PostMessage(_hwnd, WM_NULL, IntPtr.Zero, IntPtr.Zero);
-
-        if (result != 0)
-        {
-            SendMessage(_hwnd, WM_COMMAND, (IntPtr)result, IntPtr.Zero);
-        }
+        if (result != 0 && !_closing && !_disposed)
+            PostMessage(_hwnd, WM_COMMAND, (IntPtr)result, IntPtr.Zero);
     }
 
     private NOTIFYICONDATA CreateBaseNotifyIconData()
@@ -484,8 +493,16 @@ internal sealed class NativeTrayHost : IDisposable
     {
         if (msg == _taskbarCreatedMessage)
         {
+            CloseTrayMenu();
             _trayIconAdded = false;
+            _usesVersion4Callbacks = false;
             BeginRecovery();
+            return IntPtr.Zero;
+        }
+
+        if (msg == FluentTrayMenu.ClassicMenuMessage)
+        {
+            if (_fluentMenu?.NeedsClassicFallback == true) ShowTrayMenu(classic: true);
             return IntPtr.Zero;
         }
 
@@ -519,9 +536,11 @@ internal sealed class NativeTrayHost : IDisposable
         {
             int code = LOWORD(lParam);
 
-            if (code == WM_RBUTTONUP)
+            // v4 supplies the semantic context request for mouse and keyboard. Its accompanying
+            // raw release must not enqueue another open for the same gesture.
+            if (code == WM_CONTEXTMENU || (code == WM_RBUTTONUP && !_usesVersion4Callbacks))
             {
-                ShowTrayMenu();
+                ShowTrayMenu(keyboard: code == WM_CONTEXTMENU);
                 return IntPtr.Zero;
             }
 
@@ -533,6 +552,7 @@ internal sealed class NativeTrayHost : IDisposable
 
             if (code == WM_LBUTTONUP || code == NIN_SELECT || code == NIN_KEYSELECT)
             {
+                CloseTrayMenu();
                 _showMainWindow();
                 return IntPtr.Zero;
             }
@@ -540,6 +560,8 @@ internal sealed class NativeTrayHost : IDisposable
 
         if (msg == WM_COMMAND)
         {
+            if (_closing || _disposed) return IntPtr.Zero;
+            CloseTrayMenu();
             int command = LOWORD(wParam);
 
             switch (command)
@@ -556,6 +578,8 @@ internal sealed class NativeTrayHost : IDisposable
 
         if (msg == WM_DESTROY)
         {
+            _closing = true;
+            CloseTrayMenu();
             StopRecovery();
             PostQuitMessage(0);
             return IntPtr.Zero;
@@ -572,6 +596,7 @@ internal sealed class NativeTrayHost : IDisposable
         }
 
         _hasPendingNotificationClick = false;
+        CloseTrayMenu();
         _balloonClicked();
     }
 
@@ -818,8 +843,8 @@ internal sealed class NativeTrayHost : IDisposable
     [DllImport("user32.dll")]
     private static extern bool KillTimer(IntPtr hWnd, UIntPtr uIDEvent);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern bool EndMenu();
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr CreatePopupMenu();
