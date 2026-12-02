@@ -12,4 +12,12 @@ public partial class Windows11ContextMenuPageView : System.Windows.Controls.Page
     {
         InitializeComponent();
     }
+
+    private void MoreActionsButton_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { ContextMenu: { } contextMenu } button) return;
+        contextMenu.PlacementTarget = button;
+        contextMenu.IsOpen = true;
+        e.Handled = true;
+    }
 }

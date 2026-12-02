@@ -109,18 +109,17 @@ public sealed class ContextMenuItemActionsService
     /// <summary>
     /// Opens file Location Async.
     /// </summary>
-    public Task OpenFileLocationAsync(ContextMenuItemViewModel item)
+    public Task OpenFileLocationAsync(string? targetPath)
     {
         return RunActionAsync(
             async () =>
             {
-                if (string.IsNullOrWhiteSpace(item.Entry.FilePath))
+                if (string.IsNullOrWhiteSpace(targetPath))
                 {
                     await ShowMissingTargetAsync("ModulePathUnavailable", "DetailsFileLocation");
                     return;
                 }
 
-                var targetPath = item.Entry.FilePath;
                 var parentDirectory = Path.GetDirectoryName(targetPath);
                 var useSeparateWindow = _settingsService.Current.OpenMoreExplorer;
                 var arguments = File.Exists(targetPath)

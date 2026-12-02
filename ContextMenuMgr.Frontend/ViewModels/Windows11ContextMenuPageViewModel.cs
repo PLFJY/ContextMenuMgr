@@ -20,6 +20,7 @@ public partial class Windows11ContextMenuPageViewModel : ObservableObject, IDisp
     private readonly ContextMenuWorkspaceService _workspace;
     private readonly GlobalSearchNavigationFilterService _globalSearchFilterService;
     private readonly FrontendSettingsService _settingsService;
+    private readonly ContextMenuItemActionsService _actionsService;
     private readonly DelayedLoadingPresentation _loadingPresentation = new();
     private CancellationTokenSource? _rebuildCts;
 
@@ -31,13 +32,15 @@ public partial class Windows11ContextMenuPageViewModel : ObservableObject, IDisp
         LocalizationService localization,
         ContextMenuWorkspaceService workspace,
         GlobalSearchNavigationFilterService globalSearchFilterService,
-        FrontendSettingsService settingsService)
+        FrontendSettingsService settingsService,
+        ContextMenuItemActionsService actionsService)
     {
         _service = service;
         _localization = localization;
         _workspace = workspace;
         _globalSearchFilterService = globalSearchFilterService;
         _settingsService = settingsService;
+        _actionsService = actionsService;
         _loadingPresentation.PropertyChanged += OnLoadingPresentationChanged;
 
         ItemsView = new ListCollectionView(Items);
@@ -326,7 +329,7 @@ public partial class Windows11ContextMenuPageViewModel : ObservableObject, IDisp
                      .OrderBy(group => group.First().Package.DisplayName, StringComparer.CurrentCultureIgnoreCase))
         {
             if (!existing.Remove(group.Key, out var row))
-                row = new Windows11ContextMenuItemViewModel(group.ToArray(), _service, _localization, _settingsService);
+                row = new Windows11ContextMenuItemViewModel(group.ToArray(), _service, _localization, _settingsService, _actionsService);
             else row.UpdateDefinitions(group.ToArray());
             row.RefreshPendingApproval(group.Any(definition => pendingApprovalKeys.Contains(ApprovalKey(definition))));
             target.Add(row);

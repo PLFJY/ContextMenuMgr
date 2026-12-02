@@ -192,20 +192,7 @@
                                                         FontSize="15"
                                                         FontWeight="SemiBold"
                                                         Text="{Binding DisplayName}" />
-                                                    <Border Margin="8,0,0,0">
-                                                        <Border.Style>
-                                                            <Style BasedOn="{StaticResource ContextMenuEnabledBadgeStyle}" TargetType="Border">
-                                                                <Style.Triggers>
-                                                                    <MultiDataTrigger>
-                                                                        <MultiDataTrigger.Conditions>
-                                                                            <Condition Binding="{Binding ShowToggle}" Value="True" />
-                                                                            <Condition Binding="{Binding CanToggle}" Value="True" />
-                                                                        </MultiDataTrigger.Conditions>
-                                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                                    </MultiDataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Border.Style>
+                                                    <Border Margin="8,0,0,0" Style="{StaticResource ContextMenuEnabledBadgeStyle}">
                                                         <ui:TextBlock Style="{StaticResource ContextMenuEnabledBadgeTextStyle}" Text="{Binding StateLabel}" />
                                                     </Border>
                                                     <Border

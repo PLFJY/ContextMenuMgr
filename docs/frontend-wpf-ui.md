@@ -18,7 +18,7 @@ Registry Write Protection 两宿主均显示，物理 Enabled/Disabled 才同步
 
 转场由真实 Loaded/NavigationCompleted 协调，支持 Entrance/Fade/Slide/Suppress，遵守系统动画设置。转场期间新旧内容不命中，导航仍可打断；取消必须拆旧 storyboard/Loaded 订阅/过期回调，重复当前页在创建前短路。不要用固定 Delay 猜页面就位，也不要以省略动画掩盖阻塞。INavigationPresentation 在完整转场后激活应用分组/SpecialMenu 首次请求，快速离页不加载已放弃页面。
 
-滚动所有权显式声明：Frame 默认 ContentScrollHost；Self 页面负责内部有界 ModernScrollViewer/虚拟化 ListBox，导航经 INavigationScrollOwner/Target 回顶或恢复。经典分类使用 Recycling/Pixel 虚拟化，将页头与既有 ItemsView 组合；应用分组固定顶部搜索，下方将组头/行平铺虚拟化；SpecialMenu 普通/只读项共用有界列表。不能套无限高度 ScrollViewer 破坏虚拟化或靠嵌套 Frame 修组合。
+滚动所有权显式声明：Frame 默认 ContentScrollHost；Self 页面负责内部有界 ModernScrollViewer/虚拟化 ListBox，导航经 INavigationScrollOwner/Target 回顶或恢复。经典分类使用 Recycling/Pixel 虚拟化，将页头与既有 ItemsView 组合；其专用滚动条列在轨道上下始终显示快速导航按钮，不覆盖列表内容。应用分组固定顶部搜索，下方将组头/行平铺虚拟化；SpecialMenu 普通/只读项共用有界列表。不能套无限高度 ScrollViewer 破坏虚拟化或靠嵌套 Frame 修组合。
 
 FileTypes 批量管理是内部隐藏 UserControl，不新增导航页/tab；返回保留原 tab。按需动作组显示物理来源，弱候选初始不纳入，确认固定选中物理项，取消只停止后续项。匹配/删除事务归[注册表模型](registry-model.md)。
 
@@ -70,7 +70,7 @@ ContextMenuGlobalSearchService 只搜**已加载** workspace 传统分类与 Win
 
 AutoSuggestBox 的 UserInput 事件 Handled=true 后自己更新 ItemsSource/IsSuggestionListOpen，避免控件默认过滤覆盖；SuggestionChosen 使用 SelectedItem，QuerySubmitted 使用 QueryText，Enter 打开首项，后台候选更新不重开弹层。导航通过 GlobalSearchNavigationFilterService 传页/类别/文字/Id，目标页消费；应用定位显示该组全部成员，用户编辑文字退出导航筛选，不额外扫描补救。
 
-分类/Scene 本地筛选可取消防抖，离页取消。HideDisabled 只隐藏未删除禁用项，deleted 保持可见；排序不按 enabled，防开关跳位。Win11 紧凑/详细视图由独立的 `Windows11ContextMenuListViewMode` 保存，不读写 classic 列表模式；身份、位置和说明只在详细视图显示。详细模板可去重与 command 完全相同的说明，但不改后端 Notes。
+分类/Scene 本地筛选可取消防抖，离页取消。HideDisabled 只隐藏未删除禁用项，deleted 保持可见；排序不按 enabled，防开关跳位。Win11 紧凑/详细视图由独立的 `Windows11ContextMenuListViewMode` 保存，不读写 classic 列表模式；身份、位置和说明只在详细视图显示。行内开关右侧的更多操作提供备注编辑，以及有 COM 服务器路径时的文件位置入口。详细模板可去重与 command 完全相同的说明，但不改后端 Notes。
 
 应用分组使用展开状态和选择状态分离的扁平虚拟化行；折叠不修改行模型的勾选，重新构造组时按稳定身份恢复展开状态。标题栏搜索按可用空间伸缩；窗口缩窄时只收起标题和刷新文字，保留搜索及主要操作，条件操作仍按其原有条件出现。WPS 文档图标说明通过信息按钮的动态主题 Popup 提供，支持悬停、焦点/键盘和点击打开，离开延时关闭、Escape/外部点击关闭，视图卸载时关闭；条件恢复提示和原状态错误仍独立呈现。
 

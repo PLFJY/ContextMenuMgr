@@ -1026,7 +1026,7 @@ public partial class ContextMenuItemViewModel : ObservableObject, IDisposable
     private Task OpenFilePropertiesAsync() => _actionsService.OpenFilePropertiesAsync(this);
 
     [RelayCommand]
-    private Task OpenFileLocationAsync() => _actionsService.OpenFileLocationAsync(this);
+    private Task OpenFileLocationAsync() => _actionsService.OpenFileLocationAsync(Entry.FilePath);
 
     [RelayCommand]
     private Task OpenRegistryLocationAsync() => _actionsService.OpenRegistryLocationAsync(this);

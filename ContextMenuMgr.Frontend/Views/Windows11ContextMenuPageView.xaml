@@ -130,29 +130,21 @@
                                     </Grid>
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="8,0,20,0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                                    <WrapPanel>
                                         <TextBlock
+                                            VerticalAlignment="Center"
                                             FontSize="15"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                             Text="{Binding DisplayName}"
                                             TextTrimming="CharacterEllipsis"
                                             ToolTip="{Binding DisplayName}" />
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            Margin="10,0,0,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                            Text="{Binding PartialStateText}"
-                                            Visibility="{Binding IsPartiallyEnabled, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         <Border
-                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            Style="{StaticResource ContextMenuEnabledBadgeStyle}">
+                                            <ui:TextBlock Style="{StaticResource ContextMenuEnabledBadgeTextStyle}" Text="{Binding StateLabel}" />
+                                        </Border>
+                                        <Border
                                             Margin="10,0,0,0"
                                             Padding="6,1"
                                             Background="{DynamicResource AccentFillColorSecondaryBrush}"
@@ -163,7 +155,7 @@
                                                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                                 Text="{Binding PendingApprovalText}" />
                                         </Border>
-                                    </Grid>
+                                    </WrapPanel>
                                     <TextBlock
                                         Margin="0,4,0,0"
                                         FontSize="12"
@@ -258,15 +250,6 @@
                                     Grid.Column="2"
                                     VerticalAlignment="Center"
                                     Orientation="Horizontal">
-                                    <ui:Button
-                                        Margin="0,0,14,0"
-                                        Padding="10,6"
-                                        Appearance="Transparent"
-                                        AutomationProperties.Name="{Binding EditUserNoteLabel}"
-                                        Command="{Binding EditUserNoteCommand}"
-                                        Content="{Binding EditUserNoteLabel}"
-                                        Icon="{ui:SymbolIcon Symbol=Edit24}"
-                                        ToolTip="{Binding EditUserNoteLabel}" />
                                     <Grid>
                                         <Grid.Style>
                                             <Style TargetType="Grid">
@@ -305,6 +288,28 @@
                                             IsIndeterminate="True"
                                             Visibility="{Binding ShowMixedBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     </Grid>
+                                    <ui:Button
+                                        Width="36"
+                                        Height="36"
+                                        Padding="0"
+                                        Appearance="Secondary"
+                                        AutomationProperties.Name="{Binding MoreActionsText}"
+                                        Click="MoreActionsButton_Click"
+                                        Icon="{ui:SymbolIcon Symbol=MoreHorizontal24}"
+                                        ToolTip="{Binding MoreActionsText}">
+                                        <ui:Button.ContextMenu>
+                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                <MenuItem
+                                                    Command="{Binding EditUserNoteCommand}"
+                                                    Header="{Binding EditUserNoteLabel}"
+                                                    Visibility="{Binding CanEditUserNote, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                <MenuItem
+                                                    Command="{Binding OpenFileLocationCommand}"
+                                                    Header="{Binding FileLocationLabel}"
+                                                    Visibility="{Binding HasFileLocation, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            </ContextMenu>
+                                        </ui:Button.ContextMenu>
+                                    </ui:Button>
                                 </StackPanel>
                             </Grid>
                         </Border>

@@ -12,6 +12,7 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
     private readonly Windows11ContextMenuService _service;
     private readonly LocalizationService _localization;
     private readonly FrontendSettingsService? _settingsService;
+    private readonly ContextMenuItemActionsService _actionsService;
     private readonly EventHandler _languageChangedHandler;
     private Windows11ContextMenuItemDefinition _primaryDefinition;
     private Task<ImageSource?> _logoTask;
@@ -21,13 +22,14 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
     public Windows11ContextMenuItemViewModel(
         IReadOnlyList<Windows11ContextMenuItemDefinition> definitions,
         Windows11ContextMenuService service, LocalizationService localization,
-        FrontendSettingsService? settingsService = null)
+        FrontendSettingsService? settingsService, ContextMenuItemActionsService actionsService)
     {
         Definitions = definitions;
         _primaryDefinition = definitions[0];
         _service = service;
         _localization = localization;
         _settingsService = settingsService;
+        _actionsService = actionsService;
         _logoTask = Windows11ContextMenuService.LoadLogo(_primaryDefinition, CancellationToken.None);
         _ = RefreshLogoAsync(_logoTask);
         RefreshState(definitions.All(definition => definition.IsEnabled));
@@ -41,13 +43,15 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
         _languageChangedHandler = (_, _) =>
         {
             OnPropertyChanged(nameof(ToggleLabel));
-            OnPropertyChanged(nameof(PartialStateText));
+            OnPropertyChanged(nameof(StateLabel));
             OnPropertyChanged(nameof(EnableAllText));
             OnPropertyChanged(nameof(DisableAllText));
             OnPropertyChanged(nameof(ContextTypesText));
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(PendingApprovalText));
             OnPropertyChanged(nameof(EditUserNoteLabel));
+            OnPropertyChanged(nameof(MoreActionsText));
+            OnPropertyChanged(nameof(FileLocationLabel));
             OnPropertyChanged(nameof(RetryText));
             OnPropertyChanged(nameof(PublisherText));
             OnPropertyChanged(nameof(PackageIdentityText));
@@ -76,14 +80,16 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
     public ImageSource? LogoSource => _logoTask.IsCompletedSuccessfully ? _logoTask.Result : null;
     public bool HasLogo => LogoSource is not null;
     public string ToggleLabel => _localization.Translate(IsEnabled ? "ToggleOn" : "ToggleOff");
+    public string StateLabel => _localization.Translate(IsPartiallyEnabled ? "Windows11PartiallyEnabled" : IsEnabled ? "Enabled" : "Disabled");
     public bool ShowToggle => !IsPartiallyEnabled;
     public bool ShowMixedActions => IsPartiallyEnabled && !IsBusy;
     public bool ShowMixedBusy => IsPartiallyEnabled && IsBusy;
     public string EnableAllText => _localization.Translate("Windows11EnableAll");
     public string DisableAllText => _localization.Translate("Windows11DisableAll");
-    public string PartialStateText => _localization.Translate("Windows11PartiallyEnabled");
     public string PendingApprovalText => _localization.Translate("PendingApprovalBadge");
     public string EditUserNoteLabel => _localization.Translate("DetailsEditUserNote");
+    public string MoreActionsText => _localization.Translate("MoreActions");
+    public string FileLocationLabel => _localization.Translate("DetailsFileLocation");
     public string RetryText => _localization.Translate("Refresh");
     public bool CanEditUserNote => _settingsService is not null;
     public bool HasUserNote => !string.IsNullOrWhiteSpace(UserNote);
@@ -143,7 +149,7 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
             _primaryDefinition = definitions[0];
             foreach (var name in new[] { nameof(DisplayName), nameof(PublisherName), nameof(PublisherText), nameof(PackageFamilyName),
                 nameof(PackageIdentityText), nameof(ComServerPath), nameof(FileLocationText), nameof(HasPublisher), nameof(HasFileLocation),
-                nameof(IsPartiallyEnabled), nameof(IsProtected), nameof(IsMachineBlocked), nameof(ContextTypesText),
+                nameof(IsPartiallyEnabled), nameof(StateLabel), nameof(IsProtected), nameof(IsMachineBlocked), nameof(ContextTypesText),
                 nameof(ShowToggle), nameof(ShowMixedActions), nameof(ShowMixedBusy), nameof(CanToggle) }) OnPropertyChanged(name);
         }
         if (changed || _logoTask.IsCompleted && LogoSource is null)
@@ -177,6 +183,7 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
     partial void OnIsEnabledChanged(bool oldValue, bool newValue)
     {
         OnPropertyChanged(nameof(ToggleLabel));
+        OnPropertyChanged(nameof(StateLabel));
         if (_suppressSync || oldValue == newValue) return;
         if (!CanToggle) { RefreshState(oldValue); return; }
         IsBusy = true;
@@ -252,6 +259,9 @@ public partial class Windows11ContextMenuItemViewModel : ObservableObject, IDisp
         _settingsService.UpdateContextMenuItemNote(Id, note);
         UserNote = note.Trim();
     }
+
+    [RelayCommand]
+    private Task OpenFileLocationAsync() => _actionsService.OpenFileLocationAsync(ComServerPath);
 
     private string LocalizeContextType(string type)
     {

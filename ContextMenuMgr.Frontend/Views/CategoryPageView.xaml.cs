@@ -53,7 +53,6 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
         if (_scrollViewer is null) return;
         _scrollViewer.ScrollChanged += OnScrollChanged;
         UpdatePlaceholderPosition();
-        UpdateScrollButtons();
     }
 
     private void OnPageUnloaded(object sender, RoutedEventArgs e)
@@ -79,13 +78,11 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
             ScrollAnimationHelper.CancelVerticalAnimation(_scrollViewer);
             _scrollViewer.ScrollToVerticalOffset(mode == ModernFrameNavigationMode.Back ? _savedOffset : 0);
         }
-        UpdateScrollButtons();
     }
 
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         UpdatePlaceholderPosition();
-        UpdateScrollButtons();
     }
 
     private void PageHeaderContent_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -112,14 +109,6 @@ public partial class CategoryPageView : Page, INavigationScrollOwner
         {
             ListPlaceholderCard.Margin = new Thickness(0);
         }
-    }
-
-    private void UpdateScrollButtons()
-    {
-        var scrollable = _scrollViewer is { ScrollableHeight: > 1 };
-        ScrollTopButton.Visibility = scrollable && _scrollViewer!.VerticalOffset > 1 ? Visibility.Visible : Visibility.Collapsed;
-        ScrollBottomButton.Visibility = scrollable && _scrollViewer!.ScrollableHeight - _scrollViewer.VerticalOffset > 1
-            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ScrollTop_Click(object sender, RoutedEventArgs e)
