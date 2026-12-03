@@ -96,7 +96,7 @@
                         </Grid>
                     <Border Grid.Column="1" Width="1" Margin="0,12" Background="{DynamicResource ControlStrokeColorSecondaryBrush}" />
 
-                    <Grid Grid.Column="2">
+                    <Grid Grid.Column="2" ClipToBounds="True">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Visible" />
@@ -108,7 +108,10 @@
                             </Style>
                         </Grid.Style>
 
-                        <Grid>
+                        <controls:NavigationDetailPresenter Selection="{Binding SelectedEnhanceGroup}">
+                            <controls:NavigationDetailPresenter.DetailTemplate>
+                                <DataTemplate>
+<Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
@@ -118,11 +121,11 @@
                                     <ui:TextBlock
                                         FontSize="22"
                                         FontWeight="SemiBold"
-                                        Text="{Binding SelectedEnhanceGroup.Title}" />
+                                        Text="{Binding Title}" />
                                     <ui:TextBlock
                                         Margin="0,6,0,0"
                                         Opacity="0.72"
-                                        Text="{Binding SelectedEnhanceGroup.RegistryPath}"
+                                        Text="{Binding RegistryPath}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
 
@@ -131,7 +134,7 @@
                                         <ItemsControl
                                             Background="Transparent"
                                             BorderThickness="0"
-                                            ItemsSource="{Binding SelectedEnhanceGroup.Items}">
+                                            ItemsSource="{Binding Items}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type viewModels:EnhanceMenuItemViewModel}">
                                                     <Border Style="{StaticResource OtherRulesItemCardStyle}">
@@ -202,6 +205,9 @@
                                         </ItemsControl>
                                 </modernScroll:ModernScrollViewer>
                         </Grid>
+                                </DataTemplate>
+                            </controls:NavigationDetailPresenter.DetailTemplate>
+                        </controls:NavigationDetailPresenter>
                     </Grid>
 
                     <ui:TextBlock
@@ -291,7 +297,7 @@
 
                     <Border Grid.Column="1" Width="1" Margin="0,12" Background="{DynamicResource ControlStrokeColorSecondaryBrush}" />
 
-                    <Grid Grid.Column="2">
+                    <Grid Grid.Column="2" ClipToBounds="True">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Visible" />
@@ -303,7 +309,10 @@
                             </Style>
                         </Grid.Style>
 
-                            <Grid>
+                            <controls:NavigationDetailPresenter Selection="{Binding SelectedDetailedEditGroup}">
+                            <controls:NavigationDetailPresenter.DetailTemplate>
+                                <DataTemplate>
+<Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
@@ -313,19 +322,19 @@
                                     <ui:TextBlock
                                         FontSize="22"
                                         FontWeight="SemiBold"
-                                        Text="{Binding SelectedDetailedEditGroup.Title}" />
+                                        Text="{Binding Title}" />
                                     <ui:TextBlock
                                         Margin="0,6,0,0"
                                         Opacity="0.72"
-                                        Text="{Binding SelectedDetailedEditGroup.RegistryPath}"
+                                        Text="{Binding RegistryPath}"
                                         TextWrapping="Wrap"
-                                        Visibility="{Binding SelectedDetailedEditGroup.RegistryPath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
+                                        Visibility="{Binding RegistryPath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
                                     <ui:TextBlock
                                         Margin="0,6,0,0"
                                         Opacity="0.72"
-                                        Text="{Binding SelectedDetailedEditGroup.FilePath}"
+                                        Text="{Binding FilePath}"
                                         TextWrapping="Wrap"
-                                        Visibility="{Binding SelectedDetailedEditGroup.FilePath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
+                                        Visibility="{Binding FilePath, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" />
                                 </StackPanel>
 
                                 <!--  ItemsControl has no built-in ScrollViewer, so the right panel owns its scrolling.  -->
@@ -333,7 +342,7 @@
                                         <ItemsControl
                                             Background="Transparent"
                                             BorderThickness="0"
-                                            ItemsSource="{Binding SelectedDetailedEditGroup.Rules}">
+                                            ItemsSource="{Binding Rules}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type viewModels:DetailedEditRuleViewModel}">
                                                     <Border Style="{StaticResource OtherRulesItemCardStyle}">
@@ -420,6 +429,9 @@
                                         </ItemsControl>
                                     </modernScroll:ModernScrollViewer>
                             </Grid>
+                                </DataTemplate>
+                            </controls:NavigationDetailPresenter.DetailTemplate>
+                        </controls:NavigationDetailPresenter>
                     </Grid>
 
                     <ui:TextBlock

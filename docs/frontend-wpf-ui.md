@@ -26,7 +26,7 @@ FileTypes 批量管理是内部隐藏 UserControl，不新增导航页/tab；返
 
 FileTypes 页签按 `ContextMenuSceneKind` 绑定和回读，不依赖显示顺序的索引；分析跳转先定位场景再查询。批量管理在固定说明/操作区下使用一个有界虚拟化列表，组折叠只隐藏行，不清除组或物理注册项的勾选。场景浏览器的范围、筛选和显示选项位于结果区之前；分析结果由其内部 `ModernScrollViewer` 独立滚动。
 
-Other Rules 保留顶部页签和 `ModernNavigationSelector` 的并排列表/详情交互。二级导航宽度按该页签实际内容区的 28% 计算并限制在 150–240 DIP，窄窗优先把宽度留给规则编辑区；两栏以细分隔线区分并各自滚动。导航只在同名组需要消歧时显示技术路径，所选组的完整路径仍在详情标题下。详细编辑保留原布尔异步切换、数值/字符串输入与 `ApplyCommand`，输入列伸缩，应用列自适应。
+Other Rules 保留顶部页签和 `ModernNavigationSelector` 的并排列表/详情交互。增强菜单与详细编辑的详情区由 `NavigationDetailPresenter` 保留新旧两个模板实例，复用 `EntranceNavigationTransitionInfo` 的 450 ms timeline：旧内容 150 ms 淡出，新内容先隐藏 150 ms，再从 140 DIP 上移 300 ms，入场曲线 `(0.1,0.9,0.2,1)`、退场曲线 `(0.7,0,1,0.5)`；不是同时淡入。模板绑定/layout 后在 Loaded 优先级启动，转场期间内容不可点击，导航保持可中断；首次显示、重新加载、相同选择及隐藏期间回填只直接呈现，只有可见时实际切换分组才动画。卸载取消回调并释放旧内容。selector 使用视口内独立指示条，对本页等宽、同深度项按 600 ms timeline 先伸长再收拢，分界为 `0.333`，前段曲线 `(0.9,0.1,1,0.2)`、后段 `(0.1,0.9,0.2,1)`；滚动/布局变化直接定位，未实现容器时隐藏，不改变 ListBox 键盘选择与焦点语义。参数来源为 WinUI 的 [ThemeTransitions.cpp](https://github.com/microsoft/microsoft-ui-xaml/blob/main/dxaml/phone/lib/ThemeTransitions.cpp#L2826) 与 [NavigationView.cpp](https://github.com/microsoft/microsoft-ui-xaml/blob/main/controls/dev/NavigationView/NavigationView.cpp#L2019)。这是 WPF 模板与 RenderTransform 实现，不引入 WinUI/Composition 运行时；指示条用单层几何表达本页同层级等尺寸双条重合的轮廓，不实现树状导航不同深度分支。两者遵守 `SystemParameters.ClientAreaAnimation`，只影响呈现，不延迟后端请求。二级导航宽度按该页签实际内容区的 28% 计算并限制在 150–240 DIP，窄窗优先把宽度留给规则编辑区；两栏以细分隔线区分并各自滚动。导航只在同名组需要消歧时显示技术路径，所选组的完整路径仍在详情标题下。详细编辑保留原布尔异步切换、数值/字符串输入与 `ApplyCommand`，输入列伸缩，应用列自适应。
 
 默认激活（托盘普通点击/--show-main）有待审批时转 Approvals，否则常规文件页；异步队列加载后只在用户尚未改变默认目标时跳转。显式 OpenApprovals/OpenWith/itemId 目标优先，不被默认选择覆盖。Portable 没有审批能力，不能沿旧 Service UI 分支启动后台工作流。
 

@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace ContextMenuMgr.Frontend.Controls.Modern.Navigation;
 
@@ -59,6 +61,61 @@ public partial class ModernNavigationSelector : UserControl
             UpdateHeaderVisibility();
             EnsureRequiredSelection();
         };
+        LayoutUpdated += (_, _) => UpdateIndicator();
+        Unloaded += (_, _) =>
+        {
+            IndicatorTranslation.BeginAnimation(TranslateTransform.YProperty, null);
+            IndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            ActiveIndicator.Visibility = Visibility.Collapsed;
+            _indicatorTarget = null;
+        };
+    }
+
+    private double? _indicatorTarget;
+    private object? _indicatorItem;
+
+    private void UpdateIndicator()
+    {
+        if (!IsLoaded) return;
+        var container = PART_ListBox.SelectedItem is { } selected
+            ? PART_ListBox.ItemContainerGenerator.ContainerFromItem(selected) as ListBoxItem
+            : null;
+        if (container is null || !container.IsVisible)
+        {
+            ActiveIndicator.Visibility = Visibility.Collapsed;
+            _indicatorTarget = null;
+            return;
+        }
+        var target = container.TranslatePoint(new Point(0, (container.ActualHeight - 18) / 2), IndicatorViewport).Y;
+        if (_indicatorTarget == target && ReferenceEquals(_indicatorItem, PART_ListBox.SelectedItem)) return;
+        var animate = _indicatorTarget is not null && !ReferenceEquals(_indicatorItem, PART_ListBox.SelectedItem)
+            && SystemParameters.ClientAreaAnimation;
+        var from = _indicatorTarget ?? target;
+        IndicatorTranslation.BeginAnimation(TranslateTransform.YProperty, null);
+        IndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        IndicatorTranslation.Y = target;
+        ActiveIndicator.Visibility = Visibility.Visible;
+        _indicatorTarget = target;
+        _indicatorItem = PART_ListBox.SelectedItem;
+        if (animate)
+        {
+            // WinUI NavigationView::PlayIndicatorAnimations: stretch over the first
+            // third of 600 ms, then contract. This flat selector has one depth/size.
+            var split = TimeSpan.FromMilliseconds(600 * 0.333);
+            var end = TimeSpan.FromMilliseconds(600);
+            var stretch = new KeySpline(0.9, 0.1, 1, 0.2);
+            var contract = new KeySpline(0.1, 0.9, 0.2, 1);
+            var motion = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            motion.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, TimeSpan.Zero));
+            motion.KeyFrames.Add(new SplineDoubleKeyFrame(Math.Min(from, target), split, stretch));
+            motion.KeyFrames.Add(new SplineDoubleKeyFrame(target, end, contract));
+            var scale = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            scale.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, TimeSpan.Zero));
+            scale.KeyFrames.Add(new SplineDoubleKeyFrame(1 + Math.Abs(target - from) / 18, split, stretch));
+            scale.KeyFrames.Add(new SplineDoubleKeyFrame(1, end, contract));
+            IndicatorTranslation.BeginAnimation(TranslateTransform.YProperty, motion, HandoffBehavior.SnapshotAndReplace);
+            IndicatorScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale, HandoffBehavior.SnapshotAndReplace);
+        }
     }
 
     public IEnumerable? ItemsSource

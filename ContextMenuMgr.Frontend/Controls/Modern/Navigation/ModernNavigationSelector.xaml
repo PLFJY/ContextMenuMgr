@@ -26,15 +26,6 @@
                             CornerRadius="4"
                             SnapsToDevicePixels="True">
                             <Grid>
-                                <Border
-                                    x:Name="SelectionIndicator"
-                                    Width="3"
-                                    Height="18"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center"
-                                    Background="{DynamicResource NavigationViewSelectionIndicatorForeground}"
-                                    CornerRadius="2"
-                                    Opacity="0" />
                                 <ContentPresenter
                                     Margin="{TemplateBinding Padding}"
                                     HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -49,7 +40,7 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="ItemRoot" Property="Background" Value="{DynamicResource NavigationViewItemBackgroundSelected}" />
-                                <Setter TargetName="SelectionIndicator" Property="Opacity" Value="1" />
+
                                 <Setter Property="Foreground" Value="{DynamicResource NavigationViewItemForeground}" />
                             </Trigger>
                             <MultiTrigger>
@@ -103,20 +94,25 @@
                     TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
 
-            <ListBox
-                x:Name="PART_ListBox"
-                Grid.Row="1"
-                Padding="0,0,0,6"
-                Background="Transparent"
-                BorderThickness="0"
-                ItemContainerStyle="{StaticResource ModernNavigationSelectorItemStyle}"
-                ItemTemplate="{Binding ItemTemplate, ElementName=Root}"
-                ItemsSource="{Binding ItemsSource, ElementName=Root}"
-                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                ScrollViewer.VerticalScrollBarVisibility="Auto"
-                SelectedItem="{Binding SelectedItem, ElementName=Root, Mode=TwoWay}"
-                SelectionChanged="OnSelectionChanged"
-                Style="{StaticResource ModernScrollableListBoxStyle}" />
+            <Grid x:Name="IndicatorViewport" Grid.Row="1" ClipToBounds="True">
+                <ListBox
+                    x:Name="PART_ListBox"
+
+                    Padding="0,0,0,6"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ItemContainerStyle="{StaticResource ModernNavigationSelectorItemStyle}"
+                    ItemTemplate="{Binding ItemTemplate, ElementName=Root}"
+                    ItemsSource="{Binding ItemsSource, ElementName=Root}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    SelectedItem="{Binding SelectedItem, ElementName=Root, Mode=TwoWay}"
+                    SelectionChanged="OnSelectionChanged"
+                    Style="{StaticResource ModernScrollableListBoxStyle}" />
+                <Border x:Name="ActiveIndicator" Width="3" Height="18" Margin="5,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="2" Background="{DynamicResource NavigationViewSelectionIndicatorForeground}" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="IndicatorScale" /><TranslateTransform x:Name="IndicatorTranslation" /></TransformGroup></Border.RenderTransform>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>
