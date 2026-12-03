@@ -2463,7 +2463,16 @@ public sealed class ContextMenuRegistryCatalog
         BackendUserContext userContext,
         CancellationToken cancellationToken)
     {
-        var snapshot = await GetSnapshotAsync(cancellationToken, userContext);
+        // Re-read only this classic registration family. A regular snapshot also
+        // discovers unrelated classic/packaged menus and initializes their state.
+        var sourcePath = itemElement.Attribute("KeyName") is not null
+            ? $@"{relativeGroupPath}\shell"
+            : $@"{relativeGroupPath}\shellex\ContextMenuHandlers";
+        var roots = CreateShellSceneRoots(DetermineCategoryFromPath(sourcePath), relativeGroupPath,
+                RegistryRootInstanceScope.MachineAndFrontendUser)
+            .Where(root => string.Equals(root.StableRelativePath, sourcePath, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var snapshot = EnumerateEntries(roots, userContext).ToArray();
         var states = await _stateStore.LoadAsync(cancellationToken);
         var matchingEntry = FindEnhanceMenuEntry(snapshot, relativeGroupPath, itemElement);
 

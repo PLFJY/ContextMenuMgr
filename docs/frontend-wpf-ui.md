@@ -6,7 +6,7 @@
 
 `IBackendClient` 由单例 BackendClient 实现，组合列表缓存、操作 ID 和所选 transport。Service 构建用 NamedPipeBackendTransport；InProcess 构建用唯一 InProcessBackendRuntime.Transport，原用户 token 注入规则、图标、路径、应用身份等服务。Core/Contracts 及权限边界见[架构](architecture-overview.md)和[进程](process-and-privilege-flows.md)。
 
-[ContextMenuWorkspaceService](../ContextMenuMgr.Frontend/Services/ContextMenuWorkspaceService.cs) 持有常规快照、通知、操作及 WPS 审核。`IsBackendReady` 来自真实连接/Ping；Portable 本地 ConnectAsync 成功即就绪，不依赖 SCM Running。变化传给已缓存行，新行从当前值初始化。Ping 成功而快照失败是加载错误，不自动触发 UAC 重装。主列表 Apply 后结束主 IsLoading，后台审核刷新不阻塞它。
+[ContextMenuWorkspaceService](../ContextMenuMgr.Frontend/Services/ContextMenuWorkspaceService.cs) 持有常规快照、通知、操作及 WPS 审核。`IsBackendReady` 来自真实连接/Ping；Portable 本地 ConnectAsync 成功即就绪，不依赖 SCM Running。变化传给已缓存行，新行从当前值初始化。增强菜单初始化与只读回填不发送开关请求；单项提交后先回读增强菜单状态并结束 Busy，工作区全量刷新由既有异常观察路径后台跟进，不占用该开关的完成等待。Ping 成功而快照失败是加载错误，不自动触发 UAC 重装。主列表 Apply 后结束主 IsLoading，后台审核刷新不阻塞它。
 
 Settings 构造回填主题/语言/偏好不保存或远程写；订阅 workspace 就绪，在后端可用后单飞加载远程状态。加载失败保留意图与禁用状态，不因 finally 放开未知开关；本地语言/日志偏好可继续修改，稍后同步运行时。Portable 不启动 WPS/OpenWith 审核循环，生命周期/自启动/TrayHost 按宿主能力禁用。
 

@@ -277,10 +277,14 @@ public partial class OtherRulesPageViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshWorkspaceAndEnhanceStatesAsync()
+    private Task RefreshWorkspaceAndEnhanceStatesAsync()
     {
-        await _workspace.RefreshAsync();
         RefreshEnhanceStates();
+        // The toggle has already completed and its registry state was read back.
+        // Keep other pages current without holding this item's busy indicator
+        // through another full workspace discovery.
+        ObserveTabLoad(_workspace.RefreshAsync(), "Enhance Menu workspace refresh");
+        return Task.CompletedTask;
     }
 
     private void OnWorkspaceItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)

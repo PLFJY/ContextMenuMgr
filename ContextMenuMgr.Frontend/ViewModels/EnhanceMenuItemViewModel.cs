@@ -33,7 +33,7 @@ public partial class EnhanceMenuItemViewModel : ObservableObject, IDisposable
         _iconPreviewService = iconPreviewService;
         _localization = localization;
         _refreshAsync = refreshAsync;
-        IsEnabled = _ruleService.IsEnabled(definition);
+        RefreshState();
         _languageChangedHandler = (_, _) =>
         {
             OnPropertyChanged(nameof(ToggleOnText));

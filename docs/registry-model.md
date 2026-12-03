@@ -89,7 +89,7 @@ Custom Extension 通过认证用户的扩展名默认 ProgID、OpenWithProgids�
 
 回收站 pintohome 通过 Folder shell 的 AppliesTo 仅增删 RecycleBin 排除子句，保留其它条件。Pin to Start 是另一个 `special:recyclebin:pintostart`：认证用户 Folder handler 的无默认值 shadow 加 Directory handler 的机器 CLSID，保持普通目录能力。两键同一逻辑事务、per-SID provenance，拒绝认领现有用户覆盖；条件回滚保留外部数据。硬崩溃留下无最终归属的 shadow 时不自动认领，须查两物理键和状态人工恢复；reset 不授予归属。
 
-[EnhanceMenusDic.xml](../ContextMenuMgr.Frontend/Resources/EnhanceMenusDic.xml) 是增强菜单唯一源；前端传定义 XML，Core 的 EnhanceMenuDictionary 编译命令，catalog 写注册/状态。启用后只依赖系统工具及 Programs 中持久脚本，不调用本产品、Pipe 或服务；不能将 Programs 当缓存清除。脚本变量保留到 Explorer 用户运行时展开，bat/cmd 用系统编码，其它生成文件用 Unicode。
+[EnhanceMenusDic.xml](../ContextMenuMgr.Frontend/Resources/EnhanceMenusDic.xml) 是增强菜单唯一源；前端传定义 XML，Core 的 EnhanceMenuDictionary 编译命令，catalog 写注册/状态。单项开关后仅枚举对应 shell 或 ContextMenuHandlers（含禁用 mirror）范围的机器与认证用户物理来源来同步状态，不触发常规/Windows 11 全量发现或 baseline 初始化。启用后只依赖系统工具及 Programs 中持久脚本，不调用本产品、Pipe 或服务；不能将 Programs 当缓存清除。脚本变量保留到 Explorer 用户运行时展开，bat/cmd 用系统编码，其它生成文件用 Unicode。
 
 简单 ShellExecute 直接编译命令；runas 使用独立 PowerShell Start-Process -Verb RunAs，复杂 PowerShellScript 默认提升，需留在 Explorer 用户上下文的动作显式 Elevate=false。已知系统工具使用 Windows 目录派生的绝对路径，不改进程名匹配参数。功能性 PowerShell 使用 -NoProfile；带运行时路径的脚本通过 Programs 中持久 ps1 的 -File 参数绑定，提升时路径参数按 Unicode Base64 传递。非交互 CMD 使用 /d，RunasCmd 的 /k 保留 AutoRun 初始化。增强菜单页面加载时经认证请求仅迁移原用户 HKU Classes 中 GetHash、RestartExplorer 的精确旧 REG_SZ 命令；不创建缺失项，不改可见性值、机器项或自定义命令。此兼容识别保留到明确停止支持该旧签名的维护决定；并发外部写仍不具备跨进程原子 CAS 保证。可见标签去助记符但保留字面 && 和间接资源。DetailedEditDic 仅声明已知厂商配置，其授权限制见[进程文档](process-and-privilege-flows.md#详细编辑授权边界)。
 
