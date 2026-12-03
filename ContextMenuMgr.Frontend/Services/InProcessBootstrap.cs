@@ -10,13 +10,14 @@ namespace ContextMenuMgr.Frontend.Services;
 internal static class InProcessBootstrap
 {
     private static readonly Lock Gate = new();
-    private static PortableInteractiveUser? _user;
+    private static readonly SemaphoreSlim Preparation = new(1, 1);
+    private static DesktopUserIdentity? _user;
     private static string? _verifiedDataRootPath;
 #if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
     private static ProbeHostCacheService? _probeHostCache;
 #endif
 
-    public static PortableInteractiveUser User
+    public static DesktopUserIdentity User
     {
         get { lock (Gate) return _user ?? throw new InvalidOperationException("The local Portable startup checks have not completed."); }
     }
@@ -49,70 +50,72 @@ internal static class InProcessBootstrap
 #endif
     }
 
-    public static bool TryPrepare(Func<bool> confirmServiceStop, Func<Exception, bool> retryServiceStop,
-        Func<int, bool> confirmApprovalConversion)
+    public static async Task<bool> TryPrepareAsync(Func<Task<bool>> confirmServiceStop, Func<Exception, Task<bool>> retryServiceStop,
+        Func<int, Task<bool>> confirmApprovalConversion)
     {
+        await Preparation.WaitAsync();
         try
         {
-            lock (Gate)
-            {
-                if (_user is not null) return true;
-                if (!RuntimeHosting.IsInProcess || RuntimePaths.PackageKind != RuntimePackageKind.Portable)
-                    throw new InvalidOperationException("The local Portable startup checks require the dedicated In-process build.");
+            if (_user is not null) return true;
+            if (!RuntimeHosting.IsInProcess || RuntimePaths.PackageKind != RuntimePackageKind.Portable)
+                throw new InvalidOperationException("The local Portable startup checks require the dedicated In-process build.");
 
-                _verifiedDataRootPath = VerifyDataRoot();
-                _user = PortableInteractiveUser.Resolve();
-                var machineGuid = RuntimeIdentityFingerprint.ReadMachineGuid();
-                if (string.IsNullOrWhiteSpace(machineGuid))
-                    throw new InvalidOperationException("The Windows machine identity could not be verified. Portable will not inspect or migrate persistent state.");
-                var hostFingerprint = RuntimeIdentityFingerprint.Compute(machineGuid, _user.Context.Sid);
-                if (!PortableServiceTransition.Prepare(confirmServiceStop, retryServiceStop))
+            try { _verifiedDataRootPath = VerifyDataRoot(); }
+            catch (Exception ex) { throw new PortableDataValidationException(ex); }
+            _user = DesktopUserIdentity.Resolve();
+            var machineGuid = RuntimeIdentityFingerprint.ReadMachineGuid();
+            if (string.IsNullOrWhiteSpace(machineGuid))
+                throw new InvalidOperationException("The Windows machine identity could not be verified. Portable will not inspect or migrate persistent state.");
+            var hostFingerprint = RuntimeIdentityFingerprint.Compute(machineGuid, _user.Context.Sid);
+            if (!await PortableServiceTransition.PrepareAsync(confirmServiceStop, retryServiceStop))
+            {
+                _user.Dispose();
+                _user = null;
+                return false;
+            }
+
+            var dataInspection = PortableLegacyDataInspector.Inspect(_verifiedDataRootPath, hostFingerprint);
+            if (dataInspection.BlocksWritableStartup)
+                throw new PortableDataValidationException(new InvalidOperationException(dataInspection.HasStartupTransaction
+                    ? "Portable found an unfinished legacy startup transaction in Data. Recover it before opening writable Data."
+                    : $"Portable could not verify its Data files. {string.Join(" ", dataInspection.Issues)}"));
+
+            // Existing Data may still have a writer from a legacy runtime,
+            // even when it contains no pending approvals to convert.
+            if (Directory.Exists(_verifiedDataRootPath)
+                && Directory.EnumerateFileSystemEntries(_verifiedDataRootPath).Any())
+                PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
+
+            if (PortableApprovalMigration.IsRequired(dataInspection))
+            {
+                if (!await confirmApprovalConversion(dataInspection.PendingClassicApprovals))
                 {
                     _user.Dispose();
                     _user = null;
                     return false;
                 }
-
-                var dataInspection = PortableLegacyDataInspector.Inspect(_verifiedDataRootPath, hostFingerprint);
-                if (dataInspection.BlocksWritableStartup)
-                    throw new InvalidOperationException(dataInspection.HasStartupTransaction
-                        ? "Portable found an unfinished legacy startup transaction in Data. Recover it before opening writable Data."
-                        : $"Portable could not verify its Data files. {string.Join(" ", dataInspection.Issues)}");
-
-                // Existing Data may still have a writer from a legacy runtime,
-                // even when it contains no pending approvals to convert.
-                if (Directory.Exists(_verifiedDataRootPath)
-                    && Directory.EnumerateFileSystemEntries(_verifiedDataRootPath).Any())
-                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
-
-                if (PortableApprovalMigration.IsRequired(dataInspection))
+                // The existing lifecycle mutex coordinates rechecking with
+                // bootstrap operations used by released Service hosts.
+                var user = _user;
+                var dataRoot = _verifiedDataRootPath;
+                await Task.Run(() =>
                 {
-                    if (!confirmApprovalConversion(dataInspection.PendingClassicApprovals))
-                    {
-                        _user.Dispose();
-                        _user = null;
-                        return false;
-                    }
-                    // The existing lifecycle mutex coordinates rechecking with
-                    // bootstrap operations used by released Service hosts.
                     using var lifecycle = ServiceLifecycleLease.Acquire(TimeSpan.FromSeconds(2));
                     PortableServiceStartup.EnsureStoppedForPortable();
-                    PortableApprovalMigration.VerifyDetachedWriters(_verifiedDataRootPath);
-                    PortableApprovalMigration.RecoverInterrupted(_verifiedDataRootPath, hostFingerprint);
-                    var user = _user;
-                    var dataRoot = _verifiedDataRootPath;
+                    PortableApprovalMigration.VerifyDetachedWriters(dataRoot);
+                    PortableApprovalMigration.RecoverInterrupted(dataRoot, hostFingerprint);
                     using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                    Task.Run(() => ConvertDetachedApprovalsAsync(dataRoot, hostFingerprint, dataInspection, user, budget.Token))
-                        .GetAwaiter().GetResult();
-                }
-                else
-                {
-                    PortableServiceStartup.EnsureStoppedForPortable();
-                    PortableApprovalMigration.RecoverInterrupted(_verifiedDataRootPath, hostFingerprint);
-                }
-                PortableServiceStartup.EnsureStoppedForPortable();
-                return true;
+                    ConvertDetachedApprovalsAsync(dataRoot, hostFingerprint, dataInspection, user, budget.Token)
+                        .GetAwaiter().GetResult(); // Worker owns the thread-affine lifecycle lease; no UI callbacks here.
+                });
             }
+            else
+            {
+                PortableServiceStartup.EnsureStoppedForPortable();
+                PortableApprovalMigration.RecoverInterrupted(_verifiedDataRootPath, hostFingerprint);
+            }
+            PortableServiceStartup.EnsureStoppedForPortable();
+            return true;
         }
         catch
         {
@@ -120,10 +123,11 @@ internal static class InProcessBootstrap
             _user = null;
             throw;
         }
+        finally { Preparation.Release(); }
     }
 
     private static async Task ConvertDetachedApprovalsAsync(string dataRoot, string fingerprint,
-        PortableLegacyDataInspection inspection, PortableInteractiveUser user, CancellationToken cancellationToken)
+        PortableLegacyDataInspection inspection, DesktopUserIdentity user, CancellationToken cancellationToken)
     {
         var logger = new FileLogger(Path.Combine(dataRoot, "Logs", "backend.log"));
         var identity = new RuntimeHostIdentityProvider(logger, () => user.TryGetContext()?.Sid);

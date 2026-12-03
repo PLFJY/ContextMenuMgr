@@ -32,7 +32,7 @@ public sealed class InProcessBootstrapTestContext : IDisposable
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Process.GetCurrentProcess().SessionId);
-        var userType = bootstrapType.Assembly.GetType("ContextMenuMgr.Frontend.Services.PortableInteractiveUser", throwOnError: true)!;
+        var userType = bootstrapType.Assembly.GetType("ContextMenuMgr.Frontend.Services.DesktopUserIdentity", throwOnError: true)!;
         _user = Activator.CreateInstance(userType, BindingFlags.Instance | BindingFlags.NonPublic,
             binder: null, args: [new SafeAccessTokenHandle(), context], culture: null)!;
         _userField.SetValue(null, _user);

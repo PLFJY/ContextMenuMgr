@@ -20,19 +20,18 @@ public static class FrontendMessageBox
         string title,
         string? closeButtonText = null)
     {
-        var localization = ResolveLocalization();
-        var owner = Application.Current?.MainWindow;
+        var owner = Application.Current?.MainWindow is { IsVisible: true } visibleOwner ? visibleOwner : null;
         var previousFocusedElement = ClearFocusAndGetPrevious(owner);
         var messageBox = new MessageBox
         {
             Title = title,
             Content = message,
             Owner = owner,
-            CloseButtonText = closeButtonText ?? localization?.Translate("DialogClose") ?? "Close",
+            CloseButtonText = closeButtonText ?? Translate("DialogClose"),
             CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss24)
         };
 
-        await messageBox.ShowDialogAsync();
+        await ShowManagedAsync(messageBox, owner);
         await ClearDialogFocusAsync(owner, previousFocusedElement);
     }
 
@@ -44,19 +43,18 @@ public static class FrontendMessageBox
         string title,
         string? closeButtonText = null)
     {
-        var localization = ResolveLocalization();
-        var owner = Application.Current?.MainWindow;
+        var owner = Application.Current?.MainWindow is { IsVisible: true } visibleOwner ? visibleOwner : null;
         var previousFocusedElement = ClearFocusAndGetPrevious(owner);
         var messageBox = new MessageBox
         {
             Title = title,
             Content = message,
             Owner = owner,
-            CloseButtonText = closeButtonText ?? localization?.Translate("DialogClose") ?? "Close",
+            CloseButtonText = closeButtonText ?? Translate("DialogClose"),
             CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss24)
         };
 
-        await messageBox.ShowDialogAsync();
+        await ShowManagedAsync(messageBox, owner);
         await ClearDialogFocusAsync(owner, previousFocusedElement);
     }
 
@@ -69,23 +67,61 @@ public static class FrontendMessageBox
         string? primaryButtonText = null,
         string? closeButtonText = null)
     {
-        var localization = ResolveLocalization();
-        var owner = Application.Current?.MainWindow;
+        var owner = Application.Current?.MainWindow is { IsVisible: true } visibleOwner ? visibleOwner : null;
         var previousFocusedElement = ClearFocusAndGetPrevious(owner);
         var messageBox = new MessageBox
         {
             Title = title,
             Content = message,
             Owner = owner,
-            PrimaryButtonText = primaryButtonText ?? localization?.Translate("DialogConfirm") ?? "Confirm",
+            PrimaryButtonText = primaryButtonText ?? Translate("DialogConfirm"),
             PrimaryButtonIcon = new SymbolIcon(SymbolRegular.Checkmark24),
-            CloseButtonText = closeButtonText ?? localization?.Translate("DialogCancel") ?? "Cancel",
+            CloseButtonText = closeButtonText ?? Translate("DialogCancel"),
             CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss24)
         };
 
-        var result = await messageBox.ShowDialogAsync() == MessageBoxResult.Primary;
+        var result = await ShowManagedAsync(messageBox, owner) == MessageBoxResult.Primary;
         await ClearDialogFocusAsync(owner, previousFocusedElement);
         return result;
+    }
+
+    internal static async Task ShowDiagnosticAsync(string message, string title, string details)
+    {
+        var owner = Application.Current?.MainWindow is { IsVisible: true } visibleOwner ? visibleOwner : null;
+        var content = new System.Windows.Controls.StackPanel { MaxWidth = 560 };
+        content.Children.Add(new System.Windows.Controls.TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new System.Windows.Controls.Expander
+        {
+            Header = Translate("DiagnosticDetails"), Margin = new Thickness(0, 12, 0, 0),
+            Content = new Wpf.Ui.Controls.TextBox
+            {
+                Text = details, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                MaxHeight = 180, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto
+            }
+        });
+        var dialog = new MessageBox
+        {
+            Title = title, Content = content, Owner = owner,
+            CloseButtonText = Translate("DialogClose"), CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss24)
+        };
+        await ShowManagedAsync(dialog, owner);
+    }
+
+    internal static string Translate(string key) => ResolveLocalization()?.Translate(key)
+        ?? LocalizationService.TranslateForSystemCulture(key, System.Globalization.CultureInfo.CurrentUICulture);
+
+    private static async Task<MessageBoxResult> ShowManagedAsync(MessageBox dialog, Window? owner)
+    {
+        var application = Application.Current;
+        dialog.ShowInTaskbar = owner is null;
+        if (owner is null && ResolveLocalization() is null)
+            Wpf.Ui.Appearance.ApplicationThemeManager.ApplySystemTheme(updateAccent: true);
+        try { return await dialog.ShowDialogAsync(); }
+        finally
+        {
+            // WPF assigns the first created Window to MainWindow, including an early dialog.
+            if (application?.MainWindow == dialog) application.MainWindow = null;
+        }
     }
 
     private static IInputElement? ClearFocusAndGetPrevious(Window? owner)

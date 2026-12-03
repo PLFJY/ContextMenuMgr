@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Drawing;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -21,13 +20,13 @@ public sealed class IconPreviewService
     private readonly ConcurrentDictionary<string, ImageSource?> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _backgroundLoadLimiter = new(initialCount: 4, maxCount: 4);
 #if CONTEXTMENUMGR_IN_PROCESS
-    private readonly PortableInteractiveUser? _portableUser;
+    private readonly DesktopUserIdentity? _portableUser;
 #endif
 
 #if CONTEXTMENUMGR_IN_PROCESS
     internal IconPreviewService() : this(null) { }
 
-    internal IconPreviewService(PortableInteractiveUser? portableUser)
+    internal IconPreviewService(DesktopUserIdentity? portableUser)
     {
         _portableUser = portableUser;
     }
@@ -83,7 +82,7 @@ public sealed class IconPreviewService
     {
         if (preferFallback && !string.IsNullOrWhiteSpace(fallbackFilePath))
         {
-            var fallbackIcon = TryLoadIcon(fallbackFilePath, 0, useShellFileInfoFirst: true);
+            var fallbackIcon = TryLoadIcon(fallbackFilePath, 0);
             if (fallbackIcon is not null)
             {
                 return fallbackIcon;
@@ -99,7 +98,7 @@ public sealed class IconPreviewService
         if (!string.IsNullOrWhiteSpace(fallbackFilePath)
             && !string.Equals(iconPath, fallbackFilePath, StringComparison.OrdinalIgnoreCase))
         {
-            icon = TryLoadIcon(fallbackFilePath, 0, useShellFileInfoFirst: true);
+            icon = TryLoadIcon(fallbackFilePath, 0);
             if (icon is not null)
             {
                 return icon;
@@ -118,80 +117,51 @@ public sealed class IconPreviewService
         return TryLoadIcon(DefaultIconPath, DefaultIconIndex);
     }
 
-    private static ImageSource? TryLoadIcon(string iconPath, int iconIndex, bool useShellFileInfoFirst = false)
+    private static ImageSource? TryLoadIcon(string iconPath, int iconIndex)
     {
         try
         {
             var resolvedPath = ResolveIconFilePath(iconPath);
             if (string.IsNullOrWhiteSpace(resolvedPath))
             {
-                if (LooksLikeExtension(iconPath))
-                {
-                    return TryLoadShellIcon(iconPath, FILE_ATTRIBUTE_NORMAL, useFileAttributes: true);
-                }
-
                 return null;
-            }
-
-            if (useShellFileInfoFirst)
-            {
-                var shellIcon = TryLoadShellIcon(resolvedPath);
-                if (shellIcon is not null)
-                {
-                    return shellIcon;
-                }
             }
 
             var largeIcons = new nint[1];
             var smallIcons = new nint[1];
             nint libraryHandle = nint.Zero;
-            nint shellInfoIconHandle = nint.Zero;
-
-            // Context Menu Manager Plus handles icon index -1 as a special case because
-            // ExtractIconEx cannot load that resource identifier directly.
-            if (iconIndex == -1)
-            {
-                libraryHandle = LoadLibraryW(resolvedPath);
-                if (libraryHandle != nint.Zero)
-                {
-                    smallIcons[0] = LoadImageW(
-                        libraryHandle,
-                        "#1",
-                        1,
-                        20,
-                        20,
-                        0);
-                }
-            }
-            else
-            {
-                ExtractIconExW(resolvedPath, iconIndex, largeIcons, smallIcons, 1);
-            }
-
-            var iconHandle = smallIcons[0] != nint.Zero ? smallIcons[0] : largeIcons[0];
-
-            if (iconHandle == nint.Zero)
-            {
-                shellInfoIconHandle = GetShellIconHandle(resolvedPath);
-                iconHandle = shellInfoIconHandle;
-            }
-
-            if (iconHandle == nint.Zero)
-            {
-                var associatedIconSource = TryLoadAssociatedIcon(resolvedPath);
-                if (associatedIconSource is not null)
-                {
-                    return associatedIconSource;
-                }
-            }
-
-            if (iconHandle == nint.Zero)
-            {
-                return null;
-            }
 
             try
             {
+                // Context Menu Manager Plus handles icon index -1 as a special case because
+                // ExtractIconEx cannot load that resource identifier directly.
+                if (iconIndex == -1)
+                {
+                    // Resource mapping never invokes DllMain or resolves executable imports.
+                    libraryHandle = LoadLibraryExW(resolvedPath, nint.Zero, 0x00000060); // AS_DATAFILE_EXCLUSIVE | AS_IMAGE_RESOURCE
+                    if (libraryHandle != nint.Zero)
+                    {
+                        smallIcons[0] = LoadImageW(
+                            libraryHandle,
+                            "#1",
+                            1,
+                            20,
+                            20,
+                            0);
+                    }
+                }
+                else
+                {
+                    ExtractIconExW(resolvedPath, iconIndex, largeIcons, smallIcons, 1);
+                }
+
+                var iconHandle = smallIcons[0] != nint.Zero ? smallIcons[0] : largeIcons[0];
+
+                if (iconHandle == nint.Zero)
+                {
+                    return null;
+                }
+
                 var source = Imaging.CreateBitmapSourceFromHIcon(
                     iconHandle,
                     Int32Rect.Empty,
@@ -216,60 +186,7 @@ public sealed class IconPreviewService
                 {
                     FreeLibrary(libraryHandle);
                 }
-
-                if (shellInfoIconHandle != nint.Zero
-                    && shellInfoIconHandle != largeIcons[0]
-                    && shellInfoIconHandle != smallIcons[0])
-                {
-                    DestroyIcon(shellInfoIconHandle);
-                }
             }
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static ImageSource? TryLoadShellIcon(string resolvedPath, uint fileAttributes = 0, bool useFileAttributes = false)
-    {
-        var iconHandle = GetShellIconHandle(resolvedPath, fileAttributes, useFileAttributes);
-        if (iconHandle == nint.Zero)
-        {
-            return null;
-        }
-
-        try
-        {
-            var source = Imaging.CreateBitmapSourceFromHIcon(
-                iconHandle,
-                Int32Rect.Empty,
-                BitmapSizeOptions.FromWidthAndHeight(20, 20));
-            source.Freeze();
-            return source;
-        }
-        finally
-        {
-            DestroyIcon(iconHandle);
-        }
-    }
-
-    private static ImageSource? TryLoadAssociatedIcon(string resolvedPath)
-    {
-        try
-        {
-            using var icon = Icon.ExtractAssociatedIcon(resolvedPath);
-            if (icon is null)
-            {
-                return null;
-            }
-
-            var source = Imaging.CreateBitmapSourceFromHIcon(
-                icon.Handle,
-                Int32Rect.Empty,
-                BitmapSizeOptions.FromWidthAndHeight(20, 20));
-            source.Freeze();
-            return source;
         }
         catch
         {
@@ -356,22 +273,6 @@ public sealed class IconPreviewService
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    private static nint GetShellIconHandle(string path, uint fileAttributes = 0, bool useFileAttributes = false)
-    {
-        var info = new SHFILEINFO();
-        var flags = SHGFI_ICON | SHGFI_SMALLICON;
-        if (useFileAttributes)
-        {
-            flags |= SHGFI_USEFILEATTRIBUTES;
-        }
-
-        var result = SHGetFileInfoW(path, fileAttributes, ref info, (uint)Marshal.SizeOf<SHFILEINFO>(), flags);
-        return result == nint.Zero ? nint.Zero : info.hIcon;
-    }
-
-    private static bool LooksLikeExtension(string value) =>
-        value.StartsWith(".", StringComparison.Ordinal) && value.Length > 1 && !value.Contains('\\') && !value.Contains('/');
-
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "ExtractIconExW", SetLastError = true)]
     private static extern uint ExtractIconExW(
         string lpszFile,
@@ -385,7 +286,7 @@ public sealed class IconPreviewService
     private static extern bool DestroyIcon(nint hIcon);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern nint LoadLibraryW(string lpLibFileName);
+    private static extern nint LoadLibraryExW(string lpLibFileName, nint file, uint flags);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -400,30 +301,4 @@ public sealed class IconPreviewService
         int cy,
         uint fuLoad);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "SHGetFileInfoW")]
-    private static extern nint SHGetFileInfoW(
-        string pszPath,
-        uint dwFileAttributes,
-        ref SHFILEINFO psfi,
-        uint cbFileInfo,
-        uint uFlags);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct SHFILEINFO
-    {
-        public nint hIcon;
-        public int iIcon;
-        public uint dwAttributes;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string szDisplayName;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
-        public string szTypeName;
-    }
-
-    private const uint SHGFI_ICON = 0x000000100;
-    private const uint SHGFI_SMALLICON = 0x000000001;
-    private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
-    private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
 }

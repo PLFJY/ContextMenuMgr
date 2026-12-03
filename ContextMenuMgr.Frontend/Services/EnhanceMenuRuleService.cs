@@ -1,4 +1,4 @@
-﻿using ContextMenuMgr.Contracts;
+using ContextMenuMgr.Contracts;
 using Microsoft.Win32;
 
 namespace ContextMenuMgr.Frontend.Services;
@@ -11,7 +11,7 @@ public sealed class EnhanceMenuRuleService
     private readonly IBackendClient _backendClient;
     private readonly LocalizationService _localization;
 #if CONTEXTMENUMGR_IN_PROCESS
-    private readonly PortableInteractiveUser? _portableUser;
+    private readonly DesktopUserIdentity? _portableUser;
 #endif
 
     /// <summary>
@@ -25,7 +25,7 @@ public sealed class EnhanceMenuRuleService
         IBackendClient backendClient,
         LocalizationService localization
 #if CONTEXTMENUMGR_IN_PROCESS
-        , PortableInteractiveUser? portableUser = null
+        , DesktopUserIdentity? portableUser = null
 #endif
         )
     {

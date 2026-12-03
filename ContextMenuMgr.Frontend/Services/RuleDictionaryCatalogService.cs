@@ -15,14 +15,14 @@ public sealed class RuleDictionaryCatalogService
 {
     private readonly LocalizationService _localization;
 #if CONTEXTMENUMGR_IN_PROCESS
-    private readonly PortableInteractiveUser? _portableUser;
+    private readonly DesktopUserIdentity? _portableUser;
 #endif
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RuleDictionaryCatalogService"/> class.
     /// </summary>
 #if CONTEXTMENUMGR_IN_PROCESS
-    internal RuleDictionaryCatalogService(LocalizationService localization, PortableInteractiveUser? portableUser)
+    internal RuleDictionaryCatalogService(LocalizationService localization, DesktopUserIdentity? portableUser)
     {
         _localization = localization;
         _portableUser = portableUser;

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using ContextMenuMgr.Contracts;
@@ -20,7 +19,6 @@ public partial class App : Application
     private const string SingleInstanceMutexName = @"Global\PLFJY.ContextMenuManagerPlus.SingleInstance";
 #endif
     private const string ProtocolScheme = "contextmenumgrplus";
-    private static readonly string LogFilePath = RuntimePaths.FrontendCrashLogPath;
 
     private ServiceProvider? _serviceProvider;
     private FrontendControlServer? _controlServer;
@@ -50,7 +48,7 @@ public partial class App : Application
 
     public T? TryGetService<T>() where T : class => _serviceProvider?.GetService<T>();
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         RegisterGlobalExceptionHandlers();
         StartupArguments = e.Args ?? [];
@@ -67,7 +65,7 @@ public partial class App : Application
 #if CONTEXTMENUMGR_IN_PROCESS
             // Data ownership checks and interactive identity binding happen only
             // after this process owns the Portable instance, before writable DI.
-            if (!InProcessBootstrap.TryPrepare(ConfirmPortableServiceStop, RetryPortableServiceStop, ConfirmPortableApprovalConversion))
+            if (!await InProcessBootstrap.TryPrepareAsync(ConfirmPortableServiceStop, RetryPortableServiceStop, ConfirmPortableApprovalConversion))
             {
                 Shutdown(0);
                 return;
@@ -90,10 +88,6 @@ public partial class App : Application
             FrontendDebugLog.Configure(settingsService.Current.LogLevel);
             _localization.ApplyPersistedLanguage();
 
-#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
-            // Extraction starts only after trust checks, user binding and writer ownership.
-            InProcessBootstrap.InitializeProbeHostCache();
-#endif
 
 #if !CONTEXTMENUMGR_IN_PROCESS
             _controlServerCts = new CancellationTokenSource();
@@ -112,7 +106,7 @@ public partial class App : Application
 #if !CONTEXTMENUMGR_IN_PROCESS
             FrontendDebugLog.Error("App", ex, "Fatal error while bootstrapping frontend.");
 #endif
-            HandleFatalException("Startup", ex);
+            await PresentFatalAsync("Startup", ex);
             Shutdown(-1);
             return;
         }
@@ -121,25 +115,21 @@ public partial class App : Application
     }
 
 #if CONTEXTMENUMGR_IN_PROCESS
-    private static bool ConfirmPortableServiceStop()
-        => MessageBox.Show(TranslatePortableStartup("PortableServiceStopPrompt"), TranslatePortableStartup("PortableStartupDialogTitle"),
-            MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+    private static Task<bool> ConfirmPortableServiceStop()
+        => FrontendMessageBox.ShowConfirmAsync(FrontendMessageBox.Translate("PortableServiceStopPrompt"),
+            FrontendMessageBox.Translate("PortableStartupDialogTitle"));
 
-    private static bool RetryPortableServiceStop(Exception error)
-        => MessageBox.Show(string.Format(TranslatePortableStartup("PortableServiceStopFailed"), error.GetBaseException().Message),
-            TranslatePortableStartup("PortableStartupDialogTitle"), MessageBoxButton.RetryCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel)
-            == MessageBoxResult.Retry;
-
-    private static string TranslatePortableStartup(string resource)
-        => LocalizationService.TranslateForSystemCulture(resource, System.Globalization.CultureInfo.CurrentUICulture);
-
-    private static bool ConfirmPortableApprovalConversion(int count)
+    private static Task<bool> RetryPortableServiceStop(Exception error)
     {
-        var culture = System.Globalization.CultureInfo.CurrentUICulture;
-        var text = TranslatePortableStartup("PortableApprovalMigrationPrompt");
-        return MessageBox.Show(string.Format(culture, text, count), TranslatePortableStartup("PortableStartupDialogTitle"),
-            MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+        System.Diagnostics.Trace.TraceError("PortableServiceStop: {0}", error);
+        return FrontendMessageBox.ShowConfirmAsync(FrontendMessageBox.Translate("PortableServiceStopRetry"),
+            FrontendMessageBox.Translate("PortableStartupDialogTitle"), FrontendMessageBox.Translate("DialogRetry"));
     }
+
+    private static Task<bool> ConfirmPortableApprovalConversion(int count)
+        => FrontendMessageBox.ShowConfirmAsync(string.Format(System.Globalization.CultureInfo.CurrentUICulture,
+            FrontendMessageBox.Translate("PortableApprovalMigrationPrompt"), count),
+            FrontendMessageBox.Translate("PortableStartupDialogTitle"));
 #endif
 
     private void OnOpenWithRequested(object? sender, EventArgs e) => _mainWindow?.NavigateTo(typeof(OpenWithPage));
@@ -634,61 +624,66 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
     }
 
-    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    private int _fatalDialogActive;
+
+    private async void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        _isShuttingDown = true;
-        HandleFatalException("DispatcherUnhandledException", e.Exception);
         e.Handled = true;
+        if (Volatile.Read(ref _fatalDialogActive) != 0)
+        {
+            WriteLog($"Recursive dispatcher failure: {e.Exception}");
+            return;
+        }
+        _isShuttingDown = true;
+        await PresentFatalAsync("DispatcherUnhandledException", e.Exception);
         Shutdown(-1);
     }
 
     private void OnCurrentDomainUnhandledException(object? sender, UnhandledExceptionEventArgs e)
     {
-        _isShuttingDown = true;
-        if (e.ExceptionObject is Exception exception)
-        {
-            HandleFatalException("AppDomainUnhandledException", exception);
-            return;
-        }
-
-        HandleFatalMessage("AppDomainUnhandledException", e.ExceptionObject?.ToString() ?? "Unknown fatal error.");
+        // The CLR may be terminating this thread/process; do not block it on a dispatcher
+        // which may be failing. Trace/emergency diagnostics remain available.
+        WriteLog($"AppDomainUnhandledException (Terminating={e.IsTerminating}): {e.ExceptionObject}");
+        if (!e.IsTerminating && !Dispatcher.HasShutdownStarted)
+            Dispatcher.BeginInvoke(async () => await PresentFatalAsync("AppDomainUnhandledException", e.ExceptionObject as Exception));
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        HandleFatalException("UnobservedTaskException", e.Exception);
-        e.SetObserved();
+        WriteLog($"UnobservedTaskException: {e.Exception}");
+        e.SetObserved(); // Unobserved task failures do not establish a fatal application failure.
     }
 
-    private static void HandleFatalException(string source, Exception exception)
+    private async Task PresentFatalAsync(string source, Exception? exception)
     {
-#if CONTEXTMENUMGR_IN_PROCESS
-        if (!_portableDataWritable)
+        WriteLog($"{source}: {exception}");
+        if (Interlocked.CompareExchange(ref _fatalDialogActive, 1, 0) != 0) return;
+        try
         {
-            System.Diagnostics.Trace.TraceError("{0}: {1}", source, exception);
-            MessageBox.Show(exception.Message, "Context Menu Manager Plus", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+            if (!Dispatcher.CheckAccess())
+            {
+                await Dispatcher.InvokeAsync(() => ShowFatalDialogAsync(source, exception)).Task.Unwrap();
+                return;
+            }
+            await ShowFatalDialogAsync(source, exception);
         }
-#endif
-        FrontendDebugLog.Error(source, exception, "Unhandled exception recorded.");
-        var builder = new StringBuilder()
-            .AppendLine($"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {source}")
-            .AppendLine(exception.ToString())
-            .AppendLine();
-
-        WriteLog(builder.ToString());
-
-        MessageBox.Show(
-            $"应用发生未处理异常，详细信息已写入：\n{LogFilePath}\n\n{exception.Message}",
-            "Context Menu Manager Plus",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+        catch (Exception dialogError)
+        {
+            // WPF/resources may themselves be damaged; never recurse into another dialog.
+            System.Diagnostics.Trace.TraceError("Fatal dialog unavailable: {0}", dialogError);
+        }
+        finally { Interlocked.Exchange(ref _fatalDialogActive, 0); }
     }
 
-    private static void HandleFatalMessage(string source, string message)
+    private Task ShowFatalDialogAsync(string source, Exception? exception)
     {
-        var text = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] {source}{Environment.NewLine}{message}{Environment.NewLine}{Environment.NewLine}";
-        WriteLog(text);
+        var key = source == "Startup" ? "StartupFailureText" : "FatalFailureText";
+        if (exception is DesktopIdentityException) key = "DesktopIdentityFailureText";
+        if (exception is PortableDataValidationException) key = "PortableDataFailureText";
+        return FrontendMessageBox.ShowDiagnosticAsync(FrontendMessageBox.Translate(key),
+            FrontendMessageBox.Translate(key == "DesktopIdentityFailureText" ? "DesktopIdentityFailureTitle" : "StartupFailureTitle"),
+            $"{source}: {exception}");
     }
 
     private static void WriteLog(string text)

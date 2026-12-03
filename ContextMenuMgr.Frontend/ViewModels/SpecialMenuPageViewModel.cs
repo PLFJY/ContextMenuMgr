@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
@@ -1769,14 +1769,7 @@ public partial class SpecialMenuPageViewModel : ObservableObject, IDisposable, I
                     {
                         // Windows requires confirmation in its own default-app UI.
                         // Opening Settings is not evidence that defaults changed.
-#if CONTEXTMENUMGR_IN_PROCESS
-                        InProcessBootstrap.User.StartNonElevatedProcess(
-                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                            new[] { "ms-settings:defaultapps" }, InProcessBootstrap.User.Context.ProfilePath);
-#else
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:defaultapps")
-                            { UseShellExecute = true });
-#endif
+                        DesktopUserIdentity.OpenDesktopTarget("ms-settings:defaultapps");
                         _awaitingOfficeDefaultApps = true;
                     }
                     catch (Exception launchError)

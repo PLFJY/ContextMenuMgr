@@ -6,6 +6,10 @@
 
 [App](../ContextMenuMgr.Frontend/App.xaml.cs) 先取得单实例所有权。Portable 在 Settings/可写 store/DI 前验证 Data 路径、原交互身份/MachineGuid并完成下节停服与遗留数据检查，然后创建唯一 InProcessBackendRuntime。普通请求和关键持久边界复查 SCM，不 fallback Service。身份契约见[进程](process-and-privilege-flows.md)，数据转换见[运行时数据](runtime-data-and-logging.md#迁移与遗留-portable-data)。
 
+启动阶段使用 `OnExplicitShutdown`，在可写 DI 前以系统语言/主题显示 ownerless WPF-UI 对话框，不构造 MainWindow/Settings 或写入未验证 Data。异步确认关闭等于取消；SCM 在确认后重查，重试仅重试停服。bootstrap SemaphoreSlim 允许等待 UI 而不持 monitor/lifecycle mutex；迁移确认后在独立 worker 内持有 thread-affine lifecycle lease，重新检查 SCM/旧 writer/事务指纹，再执行转换。
+
+启动/Dispatcher 致命错误使用同一 WPF-UI 样式和折叠可复制诊断，关闭后退出。早期诊断只 Trace，验证后才写 crash log；并发/递归呈现受门控。UnobservedTaskException 记录并 SetObserved，不当作整个应用致命错误。CLR 正在终止、dispatcher/resources 已不可用时仅 best-effort 诊断；managed WPF 启动前的 apphost/runtime 系统对话框不在此机制范围。
+
 ## Portable 与 Service 共存
 
 [PortableServiceTransition](../ContextMenuMgr.Frontend/Services/PortableServiceTransition.cs) 查询固定 `ContextMenuManagerPlusService`：Absent/Stopped 继续；过渡状态有界等；Running/Paused 先显示用户确认，再发普通 SCM Stop（不停止依赖服务），重新查询确认 stopped/absent 才打开可写 Data。生产等待预算为 20 秒，可重试/取消，不卸载、不重配 ImagePath/startup/account/recovery。Portable 退出不自动重启 Service。

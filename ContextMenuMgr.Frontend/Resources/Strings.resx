@@ -1740,13 +1740,41 @@ Continue anyway? (Not recommended)</value>
   <data name="PortableServiceStopPrompt" xml:space="preserve">
     <value>Portable needs to temporarily stop the Context Menu Manager Plus Service. The Installer can start it again when needed. Choose OK to stop the Service and continue.</value>
   </data>
-  <data name="PortableServiceStopFailed" xml:space="preserve">
-    <value>Portable could not verify that the Windows Service is stopped. Windows reported: {0}</value>
-  </data>
   <data name="Settings.InterceptNewMenuItems" xml:space="preserve"><value>Intercept new menu items</value></data>
   <data name="Settings.InterceptNewMenuItems.Description" xml:space="preserve"><value>Automatically disable new menu items detected while the service is running and submit them for review. Turning this off keeps existing reviews and disabled items.</value></data>
   <data name="Settings.InterceptOpenWith" xml:space="preserve"><value>Intercept Open With registrations</value></data>
   <data name="Settings.InterceptOpenWith.Description" xml:space="preserve"><value>Pause or resume automatic isolation and authorized protection of Applications registrations. Existing reviews and protection rules are retained.</value></data>
   <data name="Settings.InterceptWpsOpenWith" xml:space="preserve"><value>Detect WPS Open With tampering</value></data>
   <data name="Settings.InterceptWpsOpenWith.Description" xml:space="preserve"><value>Detect new WPS/Office association, icon and New-menu findings for review. This does not automatically change default apps; turning it off retains review records.</value></data>
+  <data name="DialogRetry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="PortableServiceStopRetry" xml:space="preserve">
+    <value>The service could not be stopped. Retry stopping it, or cancel startup.</value>
+  </data>
+  <data name="DeepAnalyzeIsolationUnavailable" xml:space="preserve">
+    <value>A restricted execution environment could not be established for Deep Analysis. You can continue managing context menu items normally.</value>
+  </data>
+  <data name="FilePropertiesIsolationUnavailable" xml:space="preserve">
+    <value>File Properties is unavailable while the application is elevated because property handlers may run with administrator privileges. Open Properties from your desktop instead.</value>
+  </data>
+  <data name="StartupFailureTitle" xml:space="preserve">
+    <value>Unable to start Context Menu Manager Plus</value>
+  </data>
+  <data name="StartupFailureText" xml:space="preserve">
+    <value>Startup checks could not be completed. Close the application and check the diagnostic logs before retrying.</value>
+  </data>
+  <data name="FatalFailureText" xml:space="preserve">
+    <value>The application encountered an unexpected error and must close. Check the diagnostic logs for details.</value>
+  </data>
+  <data name="DesktopIdentityFailureTitle" xml:space="preserve">
+    <value>Unable to identify the desktop user</value>
+  </data>
+  <data name="DesktopIdentityFailureText" xml:space="preserve">
+    <value>The current Windows desktop user could not be verified. Sign in to Windows normally, ensure Explorer is running, and reopen the application.</value>
+  </data>
+  <data name="PortableDataFailureText" xml:space="preserve">
+    <value>Portable Data could not be verified. Check the Data path, ownership and any unfinished migration before reopening. Do not delete existing Data without a backup.</value>
+  </data>
+  <data name="DiagnosticDetails" xml:space="preserve"><value>Technical details</value></data>
 </root>

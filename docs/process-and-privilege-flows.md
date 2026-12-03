@@ -8,7 +8,7 @@
 | Frontend → UAC → Backend bootstrap | 安装/修复/移除、启动模式；窄数据 ACL fallback | 显式 `--user-sid`，不是提升账户 HKCU |
 | Service → WTS token → CreateProcessAsUser | TrayHost/Frontend 桌面启动 | 目标 Session token 的 SID 与用户 policy |
 | Portable Frontend → InProcess transport/Core | 本地普通管理 | 启动时保留的原交互用户 token |
-| Frontend → native ProbeHost | Deep Analysis | 非提升用户；Portable 使用原交互 token |
+| Frontend → native ProbeHost | Deep Analysis | 按操作获取并验证降权 token（两种宿主共享） |
 
 SCM/WTS/关闭策略归[生命周期](runtime-lifecycle.md)，分析协议归[ProbeHost](deep-analysis-probehost.md)。LocalSystem 与提升管理员具有不同权限集合；管理员组成员资格不证明某 privilege 存在或启用。
 
@@ -26,9 +26,15 @@ Service 的 [FrontendUserClassesRoot](../ContextMenuMgr.Backend/Services/Fronten
 
 ## Portable 原交互用户
 
-[PortableInteractiveUser](../ContextMenuMgr.Frontend/Services/PortableInteractiveUser.cs) 要求当前进程已提升且在用户 Session，以 Shell window 找 Explorer，核对实际 Windows explorer.exe 映像，并以同 Session WTS 登录账户 SID 独立绑定 token。保留 primary token 前检查 INTERACTIVE、TokenSessionId、非提升、medium integrity、非 UIAccess、加载 hive/profile，并再次核对 Shell window/PID。
+[DesktopUserIdentity](../ContextMenuMgr.Frontend/Services/DesktopUserIdentity.cs) 要求当前进程已提升且在用户 Session，以 Shell window 找 Explorer，核对实际 Windows explorer.exe 映像，并以同 Session WTS 登录账户 SID 独立绑定 token。保留身份 token 前检查 INTERACTIVE、TokenSessionId、加载 hive/profile，并再次核对 Shell window/PID。身份验证接受合法 High/完整管理员桌面；启动不要求 Medium、非提升或 linked token。
 
-known folders、环境展开、用户 hive、merged Classes、缓存身份和普通用户子进程使用该身份；机器写入使用提升进程的实际权限。跨账户 UAC 不把输入凭据的管理员变成目标用户。无法确认就阻止启动，不从活动控制台或 DTO 猜 SID。真实 HKCR precedence、RDP/切换、profile unload 与缺 privilege 仍须 Windows 集成验证。
+known folders、环境展开、用户 hive、merged Classes 与缓存文件访问使用该身份；机器写入使用提升进程的实际权限。跨账户 UAC 不把输入凭据的管理员变成目标用户。无法确认就阻止启动，不从活动控制台或 DTO 猜 SID。真实 HKCR precedence、RDP/切换、profile unload 与缺 privilege 仍须 Windows 集成验证。
+
+[ExecutionToken](../ContextMenuMgr.Frontend/Services/ExecutionToken.cs) 仅在执行边界获取独立副本：依次检查桌面 token、独立绑定 SID/Session 的 linked token、人工 restricted token。ProbeHost 要求 Medium、无 UIAccess、无有效 Administrators/未知启用组和超出允许集合的 privilege；限制路径禁用非允许组、删除除 SeChangeNotifyPrivilege 外的 privilege，设置 Medium、原用户 owner、Users primary group 和用户/SYSTEM/Administrators default DACL（允许提升父进程监督，子 token 的管理员组仍不可用于 allow ACE）。启动时挂起子进程，检查实际 token 后才恢复；失败终止且无管理员 fallback。降权失败只影响分析，不影响普通管理，不轮询。
+
+人工 restricted token 不等同原生 UAC filtered token，也不是安全沙箱；原用户 SID 对其所有对象的访问、COM 在 UAC/AAM 不同配置下的行为仍受 Windows 语义约束。`RegOpenUserClassesRoot` 保留真实系统合并，不模拟 HKCR；High/UAC 关闭时的用户覆盖与 COM 激活需要真实环境验收。
+
+Explorer 文件/目录/URL/Settings 入口使用原身份的显式 Windows explorer.exe 子进程，避免前端 ShellExecute 激活第三方 handler；High Explorer 环境遵循桌面原有权限。Registry Editor/export 仅允许固定 Windows regedit.exe/reg.exe 和结构化参数，使用原身份；不提供任意提升命令入口。文件属性在提升前端保持不可用。图标缓存改用原用户身份的固定 System32/ie4uinit.exe -show 和既有定向 Explorer 重启请求，不执行 cmd 脚本或全局 taskkill。
 
 [能力路由](../ContextMenuMgr.Frontend/Services/InProcessBackendCapabilities.cs)显式区分 Host、Shared 与 Unavailable；未知命令返回 `BACKEND_CAPABILITY_UNAVAILABLE`。普通管理及写保护走共享 Dispatcher；持续监控、审核、TrayHost、自启动和 Service 生命周期不开放，不回退 Pipe。SCM 共存检查见[生命周期](runtime-lifecycle.md#portable-与-service-共存)。
 

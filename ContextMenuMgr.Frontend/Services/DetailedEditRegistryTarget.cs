@@ -92,7 +92,7 @@ internal static class DetailedEditRegistryTarget
         return request with { RulePath = physicalPath, RuleUserSid = writeUser ? sid : null };
     }
 
-    internal static PipeRequest Bind(PipeRequest request, PortableInteractiveUser user)
+    internal static PipeRequest Bind(PipeRequest request, DesktopUserIdentity user)
     {
         var context = user.TryGetContext()
             ?? throw new InvalidOperationException("The verified interactive user's registry hive is unavailable.");

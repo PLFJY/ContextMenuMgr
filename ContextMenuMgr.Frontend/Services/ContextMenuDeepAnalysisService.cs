@@ -45,6 +45,33 @@ public sealed class ContextMenuDeepAnalysisService
             "FrontendOperation",
             $"DeepAnalysisStart: OperationId={request.OperationId}, ItemId={request.ItemId}, DisplayName={request.DisplayName}, EntryKind={request.EntryKind}, Category={request.Category}, HandlerClsid={request.HandlerClsid}, ProbeMode={request.ProbeMode}, Timestamp={startedAt:O}.");
 
+        // Acquire before preparing cache or requests. Failure affects only this operation.
+        DesktopUserIdentity? ownedIdentity = null;
+        ExecutionToken execution;
+        DesktopUserIdentity desktop;
+        try
+        {
+#if CONTEXTMENUMGR_IN_PROCESS
+            desktop = InProcessBootstrap.User;
+#else
+            desktop = ownedIdentity = DesktopUserIdentity.Resolve(requireElevation: false);
+#endif
+            execution = ExecutionToken.Acquire(desktop);
+        }
+        catch (Exception ex)
+        {
+            ownedIdentity?.Dispose();
+            FrontendDebugLog.Error("ProbeHostToken", ex, "Execution isolation unavailable; ordinary management remains available.");
+            return Failure(ex is ExecutionIsolationException isolation ? isolation.Code
+                    : ex is DesktopIdentityException ? "InteractiveUserUnavailable" : "ExecutionTokenUnavailable",
+                _localization.Translate("DeepAnalyzeIsolationUnavailable"), request) with { DiagnosticDetails = ex.ToString() };
+        }
+        using var desktopLifetime = ownedIdentity;
+        using var executionLifetime = execution;
+#if CONTEXTMENUMGR_PORTABLE_SINGLE_FILE
+        InProcessBootstrap.InitializeProbeHostCache();
+#endif
+
         ProbeHostSelection selection;
         try
         {
@@ -90,9 +117,9 @@ public sealed class ContextMenuDeepAnalysisService
 
         var operationRoot = RuntimeHosting.IsInProcess
             ? Path.Combine(RuntimePaths.DataDirectory, "DeepAnalysis")
-            : Path.Combine(Path.GetTempPath(), "ContextMenuMgr.DeepAnalysis");
+            : Path.Combine(desktop.Context.LocalAppDataPath, "Temp", "ContextMenuMgr.DeepAnalysis");
         return await RunProbeHostAsync(request, selection, operationRoot, startedAt, timeout,
-            CreateOperationDirectory, StartProbeHostProcess, cancellationToken);
+            desktop.CreatePrivateDirectory, execution.Start, cancellationToken);
     }
 
     internal async Task<ContextMenuDeepAnalysisResult> RunProbeHostAsync(
@@ -111,7 +138,7 @@ public sealed class ContextMenuDeepAnalysisService
         {
             linkedCts.Token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(operationRoot);
-            if (RuntimeHosting.IsInProcess && (File.GetAttributes(operationRoot) & FileAttributes.ReparsePoint) != 0)
+            if ((File.GetAttributes(operationRoot) & FileAttributes.ReparsePoint) != 0)
                 return Failure("ProbeHostUnavailable", "Deep Analysis data directory must not be a reparse point.", request);
             operationDirectory = Path.Combine(operationRoot, Guid.NewGuid().ToString("N"));
             createOperationDirectory(operationDirectory);
@@ -146,7 +173,7 @@ public sealed class ContextMenuDeepAnalysisService
             failureCode = "ProbeHostStartFailed";
             process = startProcess(startInfo) ?? throw new InvalidOperationException("Failed to start ProbeHost.");
             failureCode = "ProbeHostFailed";
-            if (!RuntimeHosting.IsInProcess)
+            if (startInfo.RedirectStandardOutput)
             {
                 process.StandardInput.Close();
                 outputTask = process.StandardOutput.ReadToEndAsync();
@@ -155,7 +182,7 @@ public sealed class ContextMenuDeepAnalysisService
             else
             {
                 outputTask = Task.FromResult(string.Empty);
-                errorTask = Task.FromResult("ProbeHost was started under the verified, non-elevated interactive user token. Standard output and error are not redirected in In-process mode.");
+                errorTask = Task.FromResult("ProbeHost was started with a verified reduced-privilege execution token. Output uses the result file.");
             }
             await process.WaitForExitAsync(linkedCts.Token);
 
@@ -249,28 +276,6 @@ public sealed class ContextMenuDeepAnalysisService
             process?.Dispose();
             if (operationDirectory is not null) TryDeleteDirectory(operationDirectory);
         }
-    }
-
-    private static void CreateOperationDirectory(string directory)
-    {
-#if CONTEXTMENUMGR_IN_PROCESS
-        if (RuntimeHosting.IsInProcess)
-        {
-            InProcessBootstrap.User.CreatePrivateDirectory(directory);
-            return;
-        }
-#endif
-        Directory.CreateDirectory(directory);
-    }
-
-    private static Process? StartProbeHostProcess(ProcessStartInfo startInfo)
-    {
-#if CONTEXTMENUMGR_IN_PROCESS
-        return InProcessBootstrap.User.StartNonElevatedProcess(startInfo.FileName,
-            startInfo.ArgumentList, startInfo.WorkingDirectory);
-#else
-        return Process.Start(startInfo);
-#endif
     }
 
     private ProbeHostSelection SelectProbeHost(ContextMenuDeepAnalysisRequest request)

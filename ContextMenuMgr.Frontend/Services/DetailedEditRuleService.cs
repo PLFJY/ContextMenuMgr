@@ -15,7 +15,7 @@ public sealed class DetailedEditRuleService
     private readonly LocalizationService _localization;
     private readonly Func<string?>? _interactiveUserSid;
 #if CONTEXTMENUMGR_IN_PROCESS
-    private readonly PortableInteractiveUser? _portableUser;
+    private readonly DesktopUserIdentity? _portableUser;
 #endif
 
     /// <summary>
@@ -35,7 +35,7 @@ public sealed class DetailedEditRuleService
         LocalizationService localization,
         Func<string?>? interactiveUserSid = null
 #if CONTEXTMENUMGR_IN_PROCESS
-        , PortableInteractiveUser? portableUser = null
+        , DesktopUserIdentity? portableUser = null
 #endif
         )
     {

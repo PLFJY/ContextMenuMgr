@@ -6,15 +6,17 @@
 
 ProbeHost 不常驻、不参与正常管理、不写本产品注册表或执行菜单命令。第三方代码本身可能有外部副作用，因此这是崩溃/卡死/架构隔离，**不是安全沙箱**。空结果、不支持接口、超时/crash 是预期分析限制，不等于开关/删除失败。
 
-Installer 前端普通用户启动分析；Portable Frontend 已提升，必须用[已验证原交互用户 token](process-and-privilege-flows.md#portable-原交互用户)和环境 `CreateProcessWithTokenW`，无适当 token 即拒绝，不回退提升启动。保留 primary handle 所需 AssignPrimary/Duplicate/Impersonate/Query 及 AdjustDefault/AdjustSessionId；后两权限是当前 Windows 启动实际要求，不可只按最小文档示例删掉。不要模拟输入或调用 Service 代探测。
+两种宿主共享 [ExecutionToken](../ContextMenuMgr.Frontend/Services/ExecutionToken.cs) 的按需获取、降权与挂起子进程验证；[身份与执行策略](process-and-privilege-flows.md#portable-原交互用户)分离。Portable 复用启动时保留的桌面身份，Installer 在分析时解析本桌面身份。普通调用方独立验证当前进程 SID/Session/INTERACTIVE；其 token 已满足策略时使用挂起 CreateProcessW，否则从调用方 token 派生并验证限制副本后使用 CreateProcessAsUserW，避免普通用户任意赋予 Explorer 派生 token 所需的 privilege。提升调用方使用 CreateProcessWithTokenW（限定同 Session）；环境来自目标用户 token。创建、环境、desktop 或实际 token 验证失败不回退提升执行，详细 API 错误进入诊断。
+
+人工 restricted token 的管理员组为 deny-only、非必要 privilege 被删除，并检查实际子进程的 SID/Session/INTERACTIVE/Medium/UIAccess/组/privilege。它不是原生 UAC token，也不是安全沙箱；UAC 关闭、内置 Administrator、跨账户与各架构 COM 兼容不能从进程创建成功推断。handler 初始化/QueryContextMenu 失败仍为分析限制，不能提升重试。
 
 ## 架构与缓存
 
 按 handler DLL PE machine 选 x86/x64/arm64 helper，未知时用当前进程架构；普通多文件布局可按现有 resolver 找旧 root helper，单文件分支只用已验证缓存、不回退旁置松散 EXE。ARM64 Windows 可能需要全部三架构，目录名必须与实际 PE 一致。发布包含集合见[构建发布](build-and-release.md#probehost-与发布筛选)。
 
-Portable 构建将 RID 所需 native EXE 作为明确命名 Frontend resource。[ProbeHostCacheService](../ContextMenuMgr.Frontend/Services/ProbeHostCacheService.cs) 在原用户 token 下提取至 `Data/ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`，复用 bootstrap 已验证物理 Data 目标，固定目录句柄，拒错误类型/reparse/硬链接，比较嵌入 SHA-256 和 PE machine。缺失/普通损坏启动时唯一临时文件 flush、验证后替换；失败保旧文件。运行前再验证，无效/不含架构 fail closed，不在调用时偷偷修复或用外部文件。
+Portable 构建将 RID 所需 native EXE 作为明确命名 Frontend resource。[ProbeHostCacheService](../ContextMenuMgr.Frontend/Services/ProbeHostCacheService.cs) 仅在获取执行能力后，使用原身份 token 提取至 `Data/ProbeHost/<arch>/ContextMenuMgr.ProbeHost.exe`，复用 bootstrap 已验证物理 Data 目标，固定目录句柄，拒错误类型/reparse/硬链接，比较嵌入 SHA-256 和 PE machine。缺失/普通损坏首次分析时使用唯一临时文件 flush、验证后替换；失败保旧文件。准备阶段可修复嵌入缓存，选择及运行前再验证；无效/不含架构 fail closed，不用外部文件。
 
-单架构缓存失败不阻普通菜单管理；重启可重建。Data ACL 仍决定谁可改文件，不把 hash/prelaunch 检查夸大为抵御一切同机竞争者。它与 managed startup 前的官方 .NET native extraction 是两个边界，后者限制只在[构建文档](build-and-release.md#单文件原生提取限制)说明。
+单架构缓存失败不阻普通菜单管理；后续分析可重新准备。Data ACL 仍决定谁可改文件，不把 hash/prelaunch 检查夸大为抵御一切同机竞争者。它与 managed startup 前的官方 .NET native extraction 是两个边界，后者限制只在[构建文档](build-and-release.md#单文件原生提取限制)说明。
 
 ## 请求与结果
 
@@ -25,7 +27,7 @@ Portable 构建将 RID 所需 native EXE 作为明确命名 Frontend resource。
 | SpecificHandler | 只创建目标 CLSID 并初始化/QueryContextMenu；受 handler 上下文/接口支持影响 |
 | WholeContextMenu | 创建示例目标完整 Shell 菜单，可能含系统和其它扩展，不证明单 handler 成功 |
 
-操作生成 OperationId，写私有目录 request.json，传 `--request`/`--result`，WorkingDirectory 为 helper 所在目录。Installer 使用 TEMP 的 ContextMenuMgr.DeepAnalysis 并捕获 stdout/stderr；Portable 使用 Data/DeepAnalysis 私有目录（SID/SYSTEM/Administrators DACL）和原用户启动，不重定向 stdout/stderr，以结果文件为主。
+操作生成 OperationId，写私有目录 request.json，传 `--request`/`--result`，WorkingDirectory 为 helper 所在目录。Installer 使用桌面用户 LocalAppData/Temp/ContextMenuMgr.DeepAnalysis；Portable 使用 Data/DeepAnalysis。操作目录仅给原 SID/SYSTEM/Administrators，继承 Medium mandatory label；不扩大至 Everyone。两种宿主均不重定向 stdout/stderr，以结果文件为主。原生 launcher 会将启动描述中的重定向标志规范化为 false，管线据该描述判断流归属；不得读取附加 Process 对象不具备的 StartInfo。
 
 默认 5 秒/调用指定预算，取消/超时尝试结束进程并清本次目录，失败也保留诊断和 operation ID。结果优先文件，其次普通模式 stdout JSON；结果文件以 overlapped/no-follow handle 读取，拒目录/reparse，至多 4 MiB，不能拿同步句柄做异步 FileStream。启动失败即 ProbeHostStartFailed，表示未执行分析，不误报 JSON 错；拿不到进程句柄也尝试清目录。
 
@@ -38,6 +40,7 @@ Portable 构建将 RID 所需 native EXE 作为明确命名 Frontend resource。
 | helper/架构 | MissingX86ProbeHost、MissingX64ProbeHost、MissingArm64ProbeHost、ProbeHostExecutableArchitectureMismatch、ArchitectureMismatch |
 | 激活/接口 | CoCreateHandlerFailed、CoCreateHandlerNoIUnknown、ShellExtInitNotSupported、IContextMenuNotSupported、QueryContextMenuFailed |
 | 正常无项 | SpecificHandlerReturnedNoItems |
+| 隔离能力 | InteractiveUserUnavailable、ExecutionTokenUnavailable（本次分析友好错误，普通管理继续） |
 | 执行失败 | ProbeHostStartFailed、Timeout、ProbeHostNativeCrash、ProbeHostNativeAccessViolation、ProbeHostStackBufferOverrun |
 | 协议 | InvalidProbeHostJson、InvalidProbeHostOutput |
 

@@ -1740,13 +1740,41 @@
   <data name="PortableServiceStopPrompt" xml:space="preserve">
     <value>可攜版需要暫時停止 Context Menu Manager Plus 服務。安裝版之後可視需要重新啟動該服務。選擇「確定」停止服務並繼續。</value>
   </data>
-  <data name="PortableServiceStopFailed" xml:space="preserve">
-    <value>可攜版無法確認 Windows 服務已停止。Windows 回報：{0}</value>
-  </data>
   <data name="Settings.InterceptNewMenuItems" xml:space="preserve"><value>新功能表項目攔截</value></data>
   <data name="Settings.InterceptNewMenuItems.Description" xml:space="preserve"><value>自動停用服務執行期間發現的新功能表項目並提交審核。關閉後保留既有審核和已停用項目。</value></data>
   <data name="Settings.InterceptOpenWith" xml:space="preserve"><value>開啟方式攔截</value></data>
   <data name="Settings.InterceptOpenWith.Description" xml:space="preserve"><value>控制 Applications 註冊的自動隔離與已授權保護。關閉後暫停自動處理，保留既有審核和保護規則。</value></data>
   <data name="Settings.InterceptWpsOpenWith" xml:space="preserve"><value>WPS 開啟方式竄改攔截</value></data>
   <data name="Settings.InterceptWpsOpenWith.Description" xml:space="preserve"><value>偵測新增的 WPS/Office 關聯、圖示和新增功能表異常並提示審核，不自動修改預設應用程式。關閉後保留審核記錄。</value></data>
+  <data name="DialogRetry" xml:space="preserve">
+    <value>重試</value>
+  </data>
+  <data name="PortableServiceStopRetry" xml:space="preserve">
+    <value>未能停止服務。請重試停止服務，或取消啟動。</value>
+  </data>
+  <data name="DeepAnalyzeIsolationUnavailable" xml:space="preserve">
+    <value>目前環境無法建立深入分析所需的受限執行環境。你仍可正常管理右鍵選單。</value>
+  </data>
+  <data name="FilePropertiesIsolationUnavailable" xml:space="preserve">
+    <value>提升執行的程式無法安全顯示檔案內容，因為內容處理常式可能以管理員權限執行。請從桌面開啟檔案內容。</value>
+  </data>
+  <data name="StartupFailureTitle" xml:space="preserve">
+    <value>無法啟動右鍵選單管理員 Plus</value>
+  </data>
+  <data name="StartupFailureText" xml:space="preserve">
+    <value>無法完成啟動檢查。請關閉程式，檢查診斷記錄後重試。</value>
+  </data>
+  <data name="FatalFailureText" xml:space="preserve">
+    <value>程式遇到非預期錯誤，需要關閉。詳細資訊請查看診斷記錄。</value>
+  </data>
+  <data name="DesktopIdentityFailureTitle" xml:space="preserve">
+    <value>無法確認桌面使用者身分</value>
+  </data>
+  <data name="DesktopIdentityFailureText" xml:space="preserve">
+    <value>無法驗證目前 Windows 桌面使用者。請正常登入 Windows，確認檔案總管正在執行，然後重新開啟程式。</value>
+  </data>
+  <data name="PortableDataFailureText" xml:space="preserve">
+    <value>無法驗證可攜版 Data。請檢查 Data 路徑、歸屬和未完成的移轉後重試。刪除現有 Data 前請先備份。</value>
+  </data>
+  <data name="DiagnosticDetails" xml:space="preserve"><value>技術詳情</value></data>
 </root>

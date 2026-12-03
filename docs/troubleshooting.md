@@ -51,7 +51,7 @@ Explorer restart 核前端 Session、KilledCount/系统自动恢复，不全局 
 
 ## UI、分析与发布
 
-UI binding/theme/navigation/search 从[前端](frontend-wpf-ui.md)查模板视觉树、Loaded/Dispose、readiness、缓存代次/scope，不因缓存按钮禁用改 backend 权限。深入分析查 helper PE/选型、启动 API、原用户 token、exit/result；ProbeHostStartFailed 表未执行，WholeContextMenu 不替 SpecificHandler，见 [ProbeHost](deep-analysis-probehost.md)。
+UI binding/theme/navigation/search 从[前端](frontend-wpf-ui.md)查模板视觉树、Loaded/Dispose、readiness、缓存代次/scope，不因缓存按钮禁用改 backend 权限。深入分析先区分 ExecutionTokenUnavailable（降权能力）、helper PE/选型、ProbeHostStartFailed（启动 API）、handler 激活/接口、exit/result；身份确认不要求非提升 Explorer，不能将“启用 UAC”当作普通 Portable 管理的通用前提。ProbeHostStartFailed 表未执行，WholeContextMenu 不替 SpecificHandler，见 [ProbeHost](deep-analysis-probehost.md)。
 
 发布检查实际 tag/source_sha、十二资产、SC/FD/架构、远端部分成功；[构建](build-and-release.md)和[安装器](installer-deployment.md)负责产物/部署。包生成成功但安装/索引不可用按[包管理器](package-managers.md)查 bucket commit/fork/PR/checks/review/CLA/merge，不重复 push 猜状态。
 

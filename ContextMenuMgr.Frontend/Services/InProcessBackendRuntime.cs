@@ -8,13 +8,13 @@ namespace ContextMenuMgr.Frontend.Services;
 
 internal sealed class InProcessBackendRuntime : IAsyncDisposable
 {
-    private readonly PortableInteractiveUser _user;
+    private readonly DesktopUserIdentity _user;
     private readonly BackendCore _core;
     private readonly InProcessBackendTransport _transport;
     private readonly FileLogger _logger;
     private readonly ContextMenuStateStore _stateStore;
 
-    private InProcessBackendRuntime(PortableInteractiveUser user, BackendCore core, ContextMenuStateStore stateStore, FileLogger logger)
+    private InProcessBackendRuntime(DesktopUserIdentity user, BackendCore core, ContextMenuStateStore stateStore, FileLogger logger)
     {
         _user = user;
         _core = core;
@@ -27,7 +27,7 @@ internal sealed class InProcessBackendRuntime : IAsyncDisposable
 
     public IBackendTransport Transport => _transport;
     public string UserSid => _user.Context.Sid;
-    internal PortableInteractiveUser InteractiveUser => _user;
+    internal DesktopUserIdentity InteractiveUser => _user;
 
     public static InProcessBackendRuntime Create()
     {

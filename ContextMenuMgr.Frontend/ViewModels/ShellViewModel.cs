@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -260,30 +260,16 @@ public partial class ShellViewModel : ObservableObject, IDisposable
         try
         {
 #if CONTEXTMENUMGR_IN_PROCESS
-            using var process = InProcessBootstrap.User.StartNonElevatedProcess(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "cmd.exe"),
-                new[] { "/d", "/c", BuildIconCacheRefreshCommand() }, InProcessBootstrap.User.Context.ProfilePath);
+            using var process = InProcessBootstrap.User.StartIconCacheRefresh();
 #else
-            var process = Process.Start(new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = "/d /c " + BuildIconCacheRefreshCommand(),
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WindowStyle = ProcessWindowStyle.Hidden
-            });
+            using var desktop = DesktopUserIdentity.Resolve(requireElevation: false);
+            using var process = desktop.StartIconCacheRefresh();
 #endif
-
-            if (process is null)
-            {
-                throw new InvalidOperationException("Failed to start icon-cache refresh script.");
-            }
-
             await process.WaitForExitAsync();
             if (process.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"Icon-cache refresh script exited with code {process.ExitCode}.");
-            }
+                throw new InvalidOperationException($"Icon-cache refresh exited with code {process.ExitCode}.");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _backendClient.RestartExplorerAsync(cts.Token);
 
             _explorerRestartState.ClearIconCacheRefresh();
         }
@@ -465,26 +451,6 @@ public partial class ShellViewModel : ObservableObject, IDisposable
         return (text ?? string.Empty)
             .Replace("\r", "\\r", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal);
-    }
-
-    private static string BuildIconCacheRefreshCommand()
-    {
-        return string.Join(
-            " & ",
-            "taskkill /f /im explorer.exe",
-            "attrib -h -s -r \"%userprofile%\\AppData\\Local\\IconCache.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\IconCache.db\"",
-            "attrib /s /d -h -s -r \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\*\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_32.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_96.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_102.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_256.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_1024.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_idx.db\"",
-            "del /f \"%userprofile%\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_sr.db\"",
-            "reg delete \"HKEY_CLASSES_ROOT\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\TrayNotify\" /v IconStreams /f",
-            "reg delete \"HKEY_CLASSES_ROOT\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\TrayNotify\" /v PastIconsStream /f",
-            "start explorer");
     }
 
     private void OnPendingApprovalDetected(object? sender, ContextMenuEntry e)

@@ -50,6 +50,8 @@ MenuListCacheService 仅存呈现 DTO；身份/路径/容量见[运行时数据]
 
 覆盖率按经典/Win11、ShellNew 物理/包分区合并；不完整分区保留未返回项，不覆盖最后完整磁盘快照。BackendClient 后台比较 DTO（含嵌套 metadata）并复用等价对象；UI 从当前缓存代次取合并结果，只改变化行。IncrementalCollection 不发 Reset；图标后台加载/Freeze，按来源丢旧结果，不在每个卡片构造同步读盘。
 
+图标预览仅提取 PE/ICO 资源；资源 ID 特例使用 LoadLibraryExW 的 AS_DATAFILE_EXCLUSIVE/AS_IMAGE_RESOURCE，不执行 DllMain。不使用 SHGetFileInfo/关联图标 handler 回退，动态图标无法从资源取得时显示默认图，避免提升前端激活第三方 Shell handler。
+
 扫描版本、逐项 mutation 计数、权威结果和移除标记共用缓存锁。旧扫描/迟到消息不能覆盖新提交或复活已清理项，只读核对不能结束在途写。reset 增代次，旧任务不得再写回；永久清理按 DeletedAtUtc 核对，一 scope 一次持久化。generic ItemStateChanged 只改 workspace 已有 Id，不把 scene-only 项引入全局池；ItemDetected 才按业务加入。
 
 MenuListTransitions 仅动画已实现且在 viewport 的容器；退出 adorner 不可交互，虚拟化复用清 transform，Unload 拆回调。物理移除由 backend 的 MENU_ITEM_REMOVED 授权，不由动画/缓存缺项推断。

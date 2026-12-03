@@ -10,17 +10,17 @@ namespace ContextMenuMgr.Tests;
 public sealed class PortableServiceTransitionTests
 {
     [Fact]
-    public void ProductionScmPreflightDoesNotStopWithoutUserConfirmation()
+    public async Task ProductionScmPreflightDoesNotStopWithoutUserConfirmation()
     {
         var statusBefore = PortableServiceStartup.GetCurrentStatus();
         var confirmations = 0;
         var stops = 0;
         var retries = 0;
 
-        var allowed = PortableServiceTransition.Prepare(PortableServiceStartup.GetCurrentStatus,
+        var allowed = await PortableServiceTransition.PrepareAsync(PortableServiceStartup.GetCurrentStatus,
             () => stops++,
-            () => { confirmations++; return false; },
-            _ => { retries++; return false; }, TimeSpan.FromSeconds(3));
+            () => { confirmations++; return Task.FromResult(false); },
+            _ => { retries++; return Task.FromResult(false); }, TimeSpan.FromSeconds(3));
 
         Assert.Equal(0, stops);
         if (statusBefore is PortableServiceStatus.Absent or PortableServiceStatus.Stopped)
@@ -43,60 +43,81 @@ public sealed class PortableServiceTransitionTests
     [Theory]
     [InlineData(PortableServiceStatus.Absent)]
     [InlineData(PortableServiceStatus.Stopped)]
-    public void AbsentOrStoppedServiceDoesNotRequestStopOrConsent(PortableServiceStatus status)
-        => Assert.True(PortableServiceTransition.Prepare(() => status, Unexpected, UnexpectedConfirmation,
+    public async Task AbsentOrStoppedServiceDoesNotRequestStopOrConsent(PortableServiceStatus status)
+        => Assert.True(await PortableServiceTransition.PrepareAsync(() => status, Unexpected, UnexpectedConfirmation,
             UnexpectedRetry, TimeSpan.FromSeconds(1)));
 
     [Fact]
-    public void TransitionalServiceSettlesBeforeConsentAndStop()
+    public async Task TransitionalServiceSettlesBeforeConsentAndStop()
     {
         var states = new Queue<PortableServiceStatus>([
             PortableServiceStatus.StartPending, PortableServiceStatus.Running, PortableServiceStatus.Running,
             PortableServiceStatus.StopPending, PortableServiceStatus.Stopped]);
         var confirmed = false;
         var stops = 0;
-        Assert.True(PortableServiceTransition.Prepare(states.Dequeue, () => { Assert.True(confirmed); stops++; },
-            () => confirmed = true, UnexpectedRetry, TimeSpan.FromSeconds(4)));
+        Assert.True(await PortableServiceTransition.PrepareAsync(states.Dequeue, () => { Assert.True(confirmed); stops++; },
+            () => Task.FromResult(confirmed = true), UnexpectedRetry, TimeSpan.FromSeconds(4)));
         Assert.Empty(states);
         Assert.Equal(1, stops);
     }
 
     [Fact]
-    public void AlreadyStoppingServiceDoesNotReceiveAnotherStop()
+    public async Task AlreadyStoppingServiceDoesNotReceiveAnotherStop()
     {
         var states = new Queue<PortableServiceStatus>([PortableServiceStatus.StopPending, PortableServiceStatus.Stopped]);
-        Assert.True(PortableServiceTransition.Prepare(states.Dequeue, Unexpected, UnexpectedConfirmation,
+        Assert.True(await PortableServiceTransition.PrepareAsync(states.Dequeue, Unexpected, UnexpectedConfirmation,
             UnexpectedRetry, TimeSpan.FromSeconds(2)));
     }
 
     [Fact]
-    public void StopFailureReportsOriginalErrorAndRetryRechecksScm()
+    public async Task StopFailureReportsOriginalErrorAndRetryRechecksScm()
     {
         var stops = 0;
         var prompts = 0;
         var retries = 0;
-        Assert.True(PortableServiceTransition.Prepare(
+        Assert.True(await PortableServiceTransition.PrepareAsync(
             () => stops == 2 ? PortableServiceStatus.Stopped : PortableServiceStatus.Running,
             () => { if (++stops == 1) throw new Win32Exception(5); },
-            () => { prompts++; return true; },
-            ex => { Assert.Equal(5, Assert.IsType<Win32Exception>(ex).NativeErrorCode); retries++; return true; },
+            () => { prompts++; return Task.FromResult(true); },
+            ex => { Assert.Equal(5, Assert.IsType<Win32Exception>(ex).NativeErrorCode); retries++; return Task.FromResult(true); },
             TimeSpan.FromSeconds(3)));
         Assert.Equal(1, prompts);
         Assert.Equal(1, retries);
     }
 
     [Fact]
-    public void CancelAndTimeoutNeverStartLocalRuntime()
+    public async Task CancelAndTimeoutNeverStartLocalRuntime()
     {
-        Assert.False(PortableServiceTransition.Prepare(() => PortableServiceStatus.Running, Unexpected,
-            () => false, UnexpectedRetry, TimeSpan.FromSeconds(2)));
-        Assert.False(PortableServiceTransition.Prepare(() => PortableServiceStatus.StopPending, Unexpected,
+        Assert.False(await PortableServiceTransition.PrepareAsync(() => PortableServiceStatus.Running, Unexpected,
+            () => Task.FromResult(false), UnexpectedRetry, TimeSpan.FromSeconds(2)));
+        Assert.False(await PortableServiceTransition.PrepareAsync(() => PortableServiceStatus.StopPending, Unexpected,
             UnexpectedConfirmation, ex =>
             {
                 Assert.IsType<TimeoutException>(ex);
                 Assert.Contains("StopPending", ex.Message);
-                return false;
+                return Task.FromResult(false);
             }, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task AsyncConsentRechecksScmAndCancellationDoesNotStop()
+    {
+        var reply = new TaskCompletionSource<bool>();
+        var status = PortableServiceStatus.Running;
+        var pending = PortableServiceTransition.PrepareAsync(() => status, Unexpected,
+            () => reply.Task, UnexpectedRetry, TimeSpan.FromSeconds(2));
+        Assert.False(pending.IsCompleted);
+        status = PortableServiceStatus.Stopped;
+        reply.SetResult(false);
+        Assert.False(await pending);
+
+        reply = new TaskCompletionSource<bool>();
+        status = PortableServiceStatus.Running;
+        pending = PortableServiceTransition.PrepareAsync(() => status, Unexpected,
+            () => reply.Task, UnexpectedRetry, TimeSpan.FromSeconds(2));
+        status = PortableServiceStatus.Stopped;
+        reply.SetResult(true);
+        Assert.True(await pending);
     }
 
     [Fact]
@@ -119,7 +140,7 @@ public sealed class PortableServiceTransitionTests
     }
 
     private static void Unexpected() => throw new Xunit.Sdk.XunitException("Unexpected stop request.");
-    private static bool UnexpectedConfirmation() => throw new Xunit.Sdk.XunitException("Unexpected confirmation request.");
-    private static bool UnexpectedRetry(Exception exception) => throw new Xunit.Sdk.XunitException(exception.ToString());
+    private static Task<bool> UnexpectedConfirmation() => throw new Xunit.Sdk.XunitException("Unexpected confirmation request.");
+    private static Task<bool> UnexpectedRetry(Exception exception) => throw new Xunit.Sdk.XunitException(exception.ToString());
 }
 #endif

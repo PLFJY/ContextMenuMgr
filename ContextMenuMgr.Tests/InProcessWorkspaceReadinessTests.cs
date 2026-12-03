@@ -169,21 +169,21 @@ public sealed class InProcessWorkspaceReadinessTests : IDisposable
         IsEnabled = false
     };
 
-    private static PortableInteractiveUser InstallFixtureBootstrapUser()
+    private static DesktopUserIdentity InstallFixtureBootstrapUser()
     {
         // Workspace construction also constructs the disabled In-process OpenWith queue,
         // which requires the same verified-host context as the real app bootstrap.
         var userField = typeof(InProcessBootstrap).GetField("_user", BindingFlags.NonPublic | BindingFlags.Static)!;
         Assert.Null(userField.GetValue(null));
         var context = new BackendUserContext("S-1-5-21-1-2-3-1001", "Fixture", "C:\\Fixture", "C:\\Fixture", "C:\\Fixture", 1);
-        var user = (PortableInteractiveUser)Activator.CreateInstance(typeof(PortableInteractiveUser),
+        var user = (DesktopUserIdentity)Activator.CreateInstance(typeof(DesktopUserIdentity),
             BindingFlags.Instance | BindingFlags.NonPublic, binder: null,
             args: [new SafeAccessTokenHandle(), context], culture: null)!;
         userField.SetValue(null, user);
         return user;
     }
 
-    private static void RemoveFixtureBootstrapUser(PortableInteractiveUser user)
+    private static void RemoveFixtureBootstrapUser(DesktopUserIdentity user)
     {
         typeof(InProcessBootstrap).GetField("_user", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
         user.Dispose();

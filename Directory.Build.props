@@ -13,7 +13,7 @@
       在打包时从 publish 出来的 exe 自动读取，无需在此同步。
   -->
   <PropertyGroup>
-    <AppVersion>1.9.0</AppVersion>
+    <AppVersion>1.9.1</AppVersion>
     <CetCompat>false</CetCompat>
     <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
     <WindowsSdkPackageVersion>10.0.28000.87</WindowsSdkPackageVersion>

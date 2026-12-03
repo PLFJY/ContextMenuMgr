@@ -57,6 +57,40 @@ public sealed class DeepAnalysisLifecycleTests
         }
     }
 
+    [InteractiveTokenFact]
+    public async Task NativeLaunchReadsResultWithoutManagedProcessStartInfo()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ContextMenuMgr-NativeProbe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var desktop = DesktopUserIdentity.Resolve(requireElevation: false);
+            using var execution = ExecutionToken.Acquire(desktop);
+            var settings = new FrontendSettingsService(null, Path.Combine(root, "settings.json"));
+            var service = new ContextMenuDeepAnalysisService(new LocalizationService(settings));
+            var request = new ContextMenuDeepAnalysisRequest { OperationId = Guid.NewGuid(), ItemId = "native-fixture" };
+            var selection = new ProbeHostSelection(Path.Combine(Environment.SystemDirectory, "rundll32.exe"),
+                ProbeHostArchitecture.X64, null, false, "unknown", null, "native-fixture", null);
+            var result = await service.RunProbeHostAsync(request, selection, root, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(10), directory => Directory.CreateDirectory(directory), info =>
+                {
+                    File.WriteAllText(info.ArgumentList[3], JsonSerializer.Serialize(new ContextMenuDeepAnalysisResult
+                    {
+                        OperationId = request.OperationId, Success = true, DisplayName = "native-fixture"
+                    }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+                    info.ArgumentList.Clear(); // The system executable exits without loading a handler.
+                    return execution.Start(info);
+                }, default);
+            Assert.True(result.Success, result.Message);
+            Assert.Equal(request.OperationId, result.OperationId);
+            Assert.Equal("native-fixture", result.DisplayName);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task LaunchFailureReturnsStructuredErrorAndRemovesSerializedRequest()
     {

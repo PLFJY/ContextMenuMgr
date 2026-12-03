@@ -1740,13 +1740,41 @@
   <data name="PortableServiceStopPrompt" xml:space="preserve">
     <value>便携版需要暂时停止 Context Menu Manager Plus 服务。安装版随后可以按需重新启动该服务。选择“确定”停止服务并继续。</value>
   </data>
-  <data name="PortableServiceStopFailed" xml:space="preserve">
-    <value>便携版未能确认 Windows 服务已停止。Windows 返回：{0}</value>
-  </data>
   <data name="Settings.InterceptNewMenuItems" xml:space="preserve"><value>新菜单项拦截</value></data>
   <data name="Settings.InterceptNewMenuItems.Description" xml:space="preserve"><value>自动禁用服务运行期间发现的新菜单项并提交审核。关闭后保留已有审核和已禁用项目。</value></data>
   <data name="Settings.InterceptOpenWith" xml:space="preserve"><value>打开方式拦截</value></data>
   <data name="Settings.InterceptOpenWith.Description" xml:space="preserve"><value>控制 Applications 注册的自动隔离与已授权保护。关闭后暂停自动处理，保留已有审核和保护规则。</value></data>
   <data name="Settings.InterceptWpsOpenWith" xml:space="preserve"><value>WPS 打开方式篡改拦截</value></data>
   <data name="Settings.InterceptWpsOpenWith.Description" xml:space="preserve"><value>检测新增的 WPS/Office 关联、图标和新建菜单异常并提示审核，不自动修改默认应用。关闭后保留审核记录。</value></data>
+  <data name="DialogRetry" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="PortableServiceStopRetry" xml:space="preserve">
+    <value>未能停止服务。请重试停止服务，或取消启动。</value>
+  </data>
+  <data name="DeepAnalyzeIsolationUnavailable" xml:space="preserve">
+    <value>当前环境无法建立深入分析所需的受限执行环境。你仍可正常管理右键菜单。</value>
+  </data>
+  <data name="FilePropertiesIsolationUnavailable" xml:space="preserve">
+    <value>提升运行的程序无法安全显示文件属性，因为属性处理程序可能以管理员权限运行。请从桌面打开文件属性。</value>
+  </data>
+  <data name="StartupFailureTitle" xml:space="preserve">
+    <value>无法启动右键菜单管理器 Plus</value>
+  </data>
+  <data name="StartupFailureText" xml:space="preserve">
+    <value>无法完成启动检查。请关闭程序，检查诊断日志后重试。</value>
+  </data>
+  <data name="FatalFailureText" xml:space="preserve">
+    <value>程序遇到意外错误，需要关闭。详细信息请查看诊断日志。</value>
+  </data>
+  <data name="DesktopIdentityFailureTitle" xml:space="preserve">
+    <value>无法确认桌面用户身份</value>
+  </data>
+  <data name="DesktopIdentityFailureText" xml:space="preserve">
+    <value>无法验证当前 Windows 桌面用户。请正常登录 Windows，确认资源管理器正在运行，然后重新打开程序。</value>
+  </data>
+  <data name="PortableDataFailureText" xml:space="preserve">
+    <value>无法验证便携版 Data。请检查 Data 路径、归属和未完成的迁移后重试。删除已有 Data 前请先备份。</value>
+  </data>
+  <data name="DiagnosticDetails" xml:space="preserve"><value>技术详情</value></data>
 </root>

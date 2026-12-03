@@ -8,11 +8,11 @@ namespace ContextMenuMgr.Frontend.Services;
 
 internal static class PortableServiceTransition
 {
-    internal static bool Prepare(Func<bool> confirmStop, Func<Exception, bool> retry)
-        => Prepare(PortableServiceStartup.GetCurrentStatus, Stop, confirmStop, retry, TimeSpan.FromSeconds(20));
+    internal static Task<bool> PrepareAsync(Func<Task<bool>> confirmStop, Func<Exception, Task<bool>> retry)
+        => PrepareAsync(PortableServiceStartup.GetCurrentStatus, Stop, confirmStop, retry, TimeSpan.FromSeconds(20));
 
-    internal static bool Prepare(Func<PortableServiceStatus> getStatus, Action stop,
-        Func<bool> confirmStop, Func<Exception, bool> retry, TimeSpan timeout)
+    internal static async Task<bool> PrepareAsync(Func<PortableServiceStatus> getStatus, Action stop,
+        Func<Task<bool>> confirmStop, Func<Exception, Task<bool>> retry, TimeSpan timeout)
     {
         var confirmed = false;
         while (true)
@@ -32,7 +32,7 @@ internal static class PortableServiceTransition
                     {
                         if (!confirmed)
                         {
-                            if (!confirmStop()) return false;
+                            if (!await confirmStop()) return false;
                             confirmed = true;
                             timer.Restart();
                             continue; // Recheck SCM after the dialog.
@@ -40,12 +40,12 @@ internal static class PortableServiceTransition
                         stop();
                         stopRequested = true;
                     }
-                    Thread.Sleep(200);
+                    await Task.Delay(200);
                 }
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or TimeoutException)
             {
-                if (!retry(ex)) return false;
+                if (!await retry(ex)) return false;
             }
         }
     }
