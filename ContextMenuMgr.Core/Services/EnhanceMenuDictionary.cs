@@ -4,13 +4,29 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using System.Security.Cryptography;
+using Microsoft.Win32;
 
 namespace ContextMenuMgr.Backend.Services;
 
 /// <summary>Owns Enhance Menu dictionary selection, command compilation, generated files and CLI validation.</summary>
 internal static class EnhanceMenuDictionary
 {
-    internal static EnhanceCommandCompilationResult CompileEnhanceCommandValue(XElement commandElement, string cultureName)
+    private static readonly HashSet<string> WindowsSystemExecutables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "attrib.exe", "bcdedit.exe", "cmd.exe", "control.exe", "dfrgui.exe", "explorer.exe",
+        "icacls.exe", "ipconfig.exe", "mmc.exe", "msinfo32.exe", "netsh.exe", "notepad.exe",
+        "osk.exe", "powercfg.exe", "powershell.exe", "reg.exe", "regedit.exe", "regsvr32.exe",
+        "rundll32.exe", "shutdown.exe", "slidetoshutdown.exe", "snippingtool.exe", "takeown.exe", "taskkill.exe", "tsdiscon.exe",
+        "useraccountcontrolsettings.exe"
+    };
+
+    private static readonly string WindowsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+    internal static EnhanceCommandCompilationResult CompileEnhanceCommandValue(
+        XElement commandElement,
+        string cultureName,
+        bool materializePowerShellScripts = true)
     {
         var fileNameElement = commandElement.Element("FileName");
         var argumentsElement = commandElement.Element("Arguments");
@@ -23,18 +39,19 @@ internal static class EnhanceMenuDictionary
             var runtimeArgument = powerShellScriptElement.Attribute("Argument")?.Value?.Trim();
             var elevate = !bool.TryParse(powerShellScriptElement.Attribute("Elevate")?.Value, out var configuredElevation)
                           || configuredElevation;
+            var noExit = bool.TryParse(powerShellScriptElement.Attribute("NoExit")?.Value, out var configuredNoExit)
+                && configuredNoExit;
+            var powerShellGeneratedFileCreated = false;
             var powerShellCommand = elevate
-                ? BuildElevatedPowerShellCommand(script, runtimeArgument)
-                : BuildPowerShellCommand(
-                    runtimeArgument is null ? script : $"& {{ param($p); {script} }}",
-                    string.IsNullOrWhiteSpace(runtimeArgument) ? [] : new[] { runtimeArgument });
+                    ? BuildElevatedPowerShellCommand(script, runtimeArgument, materializePowerShellScripts, out powerShellGeneratedFileCreated)
+                    : BuildPowerShellFileCommand(script, runtimeArgument, noExit, materializePowerShellScripts, out powerShellGeneratedFileCreated);
             return new EnhanceCommandCompilationResult(
                 powerShellCommand,
-                "powershell.exe",
+                GetWindowsSystemExecutablePath("powershell.exe")!,
                 shellExecuteElement is not null,
                 shellExecuteElement?.Attribute("Verb")?.Value?.Trim() ?? string.Empty,
                 elevate ? "ElevatedPowerShellBlock" : "PowerShellBlock",
-                false,
+                powerShellGeneratedFileCreated,
                 string.Empty);
         }
 
@@ -73,7 +90,9 @@ internal static class EnhanceMenuDictionary
             {
                 command = BuildPowerShellRunAsCommand(
                     rawFileName,
-                    $"{argumentsElement?.Attribute("Prefix")?.Value}{rawArguments}{argumentsElement?.Attribute("Suffix")?.Value}");
+                    $"{argumentsElement?.Attribute("Prefix")?.Value}{rawArguments}{argumentsElement?.Attribute("Suffix")?.Value}",
+                    materializePowerShellScripts,
+                    out generatedFileCreated);
                 generatedCommandKind = "PowerShellRunAs";
             }
             else if (!RequiresShellExecuteWrapper(shellExecuteElement))
@@ -134,7 +153,9 @@ internal static class EnhanceMenuDictionary
             var itemKey = GetEnhanceCommandKeyName(commandElement);
             var registryPath = GetEnhanceDiagnosticRegistryPath(commandElement);
             var (commandKind, command) = CompileEnhanceDiagnosticCommand(commandElement, normalizedCulture);
-            var flags = GetEnhanceCommandLegacyFlags(command);
+            var flags = GetEnhanceCommandLegacyFlags(command).ToList();
+            AddPowerShellProfileFlag(flags, command);
+            AddCmdAutoRunFlag(flags, command);
 
             if (flags.Count > 0)
             {
@@ -246,7 +267,7 @@ internal static class EnhanceMenuDictionary
             return ("RegistryValuesOnly", string.Empty);
         }
 
-        var compilation = CompileEnhanceCommandValue(commandElement, cultureName);
+        var compilation = CompileEnhanceCommandValue(commandElement, cultureName, materializePowerShellScripts: false);
         return (compilation.GeneratedCommandKind, compilation.Command);
     }
 
@@ -278,7 +299,7 @@ internal static class EnhanceMenuDictionary
         AddFlagIfMatch(flags, command, @"(?i)\.vbs\b", ".vbs");
         AddFlagIfMatch(flags, command, @"(?i)^\s*""?cmd(?:\.exe)?""?(?=\s|$)", "bare cmd");
         AddFlagIfMatch(flags, command, @"(?i)^\s*""?explorer(?:\.exe)?""?(?=\s|$)", "bare explorer");
-        AddFlagIfMatch(flags, command, @"(?i)ContextMenuMgr", "ContextMenuMgr");
+        AddFlagIfMatch(flags, command, @"(?i)ContextMenu(?:Mgr|ManagerPlus)[^\\/\s""]*\.exe", "ContextMenuMgr executable");
         AddFlagIfMatch(flags, command, @"(?i)\bBackend\b", "Backend");
         AddFlagIfMatch(flags, command, @"(?i)\bTrayHost\b", "TrayHost");
         AddFlagIfMatch(flags, command, @"(?i)\bNamedPipe\b", "NamedPipe");
@@ -291,6 +312,26 @@ internal static class EnhanceMenuDictionary
         if (Regex.IsMatch(command, pattern))
         {
             flags.Add(flag);
+        }
+    }
+
+    private static void AddPowerShellProfileFlag(List<string> flags, string command)
+    {
+        if (Regex.IsMatch(command, "(?i)(?:^|\\s)(?:\"[^\"]*powershell\\.exe\"|[^\\s]*powershell\\.exe)(?=\\s|$)")
+            && !Regex.IsMatch(command, @"(?i)(?:^|\s)-NoProfile(?:\s|$)"))
+        {
+            flags.Add("PowerShell profile enabled");
+        }
+    }
+
+    private static void AddCmdAutoRunFlag(List<string> flags, string command)
+    {
+        var cmdMatch = Regex.Match(command, "(?i)(?:^|\\s)(?:\"[^\"]*cmd\\.exe\"|[^\\s]*cmd\\.exe)\\s+(?<arguments>.*)$");
+        if (cmdMatch.Success
+            && Regex.IsMatch(cmdMatch.Groups["arguments"].Value, @"(?i)(?:^|\s)/c(?:\s|$)")
+            && !Regex.IsMatch(cmdMatch.Groups["arguments"].Value, @"(?i)(?:^|\s)/d(?:\s|$)"))
+        {
+            flags.Add("CMD AutoRun enabled");
         }
     }
 
@@ -398,16 +439,118 @@ internal static class EnhanceMenuDictionary
         var trimmed = fileName.Trim();
         if (Path.IsPathRooted(trimmed))
         {
+            var systemPath = GetWindowsSystemExecutablePath(Path.GetFileName(trimmed));
+            if (systemPath is not null
+                && (trimmed.StartsWith(@"C:\Windows\", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.StartsWith(WindowsDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            {
+                return systemPath;
+            }
+
             return trimmed;
         }
 
-        return trimmed.Equals("cmd", StringComparison.OrdinalIgnoreCase)
-               || trimmed.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase)
-            ? @"C:\Windows\System32\cmd.exe"
-            : trimmed.Equals("explorer", StringComparison.OrdinalIgnoreCase)
-              || trimmed.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)
-                ? @"C:\Windows\explorer.exe"
-                : trimmed;
+        return GetWindowsSystemExecutablePath(trimmed) ?? trimmed;
+    }
+
+    private static string? GetWindowsSystemExecutablePath(string executable)
+    {
+        var normalizedName = Path.GetFileName(executable.Trim().Trim('"'));
+        if (Path.GetExtension(normalizedName).Length == 0)
+        {
+            normalizedName += ".exe";
+        }
+
+        if (!WindowsSystemExecutables.Contains(normalizedName))
+        {
+            return null;
+        }
+
+        if (Path.IsPathRooted(executable)
+            && !executable.StartsWith(WindowsDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !executable.StartsWith(@"C:\Windows\", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        var directory = normalizedName.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)
+            || normalizedName.Equals("regedit.exe", StringComparison.OrdinalIgnoreCase)
+            ? WindowsDirectory
+            : Path.Combine(WindowsDirectory, "System32");
+        if (string.Equals(normalizedName, "powershell.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            directory = Path.Combine(directory, "WindowsPowerShell", "v1.0");
+        }
+
+        return Path.Combine(directory, normalizedName);
+    }
+
+    internal sealed record EnhanceMenuCommandMigration(string RegistryPath, string LegacyCommand, string CurrentCommand);
+
+    internal static bool TryMigrateRegisteredCommand(RegistryKey classesRoot, EnhanceMenuCommandMigration migration)
+    {
+        using var key = classesRoot.OpenSubKey(migration.RegistryPath, writable: true);
+        if (key is null || !HasExactEnhanceCommandValue(key, migration.LegacyCommand))
+            return false;
+        var replacement = GetEnhanceCommandMigrationReplacement(
+            migration.RegistryPath, migration.LegacyCommand, materializePowerShellScript: true);
+        if (replacement is null || !HasExactEnhanceCommandValue(key, migration.LegacyCommand))
+            return false;
+        key.SetValue(string.Empty, replacement, RegistryValueKind.String);
+        key.Flush();
+        using var readBack = classesRoot.OpenSubKey(migration.RegistryPath, writable: false);
+        if (readBack is null || !HasExactEnhanceCommandValue(readBack, replacement))
+            throw new IOException("Enhance Menu migration final value could not be verified; external changes were preserved.");
+        return true;
+    }
+
+    private static bool HasExactEnhanceCommandValue(RegistryKey key, string expected)
+        => key.GetValueNames().Contains(string.Empty)
+            && key.GetValueKind(string.Empty) == RegistryValueKind.String
+            && string.Equals(key.GetValue(string.Empty, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string,
+                expected, StringComparison.Ordinal);
+
+    internal static IReadOnlyList<EnhanceMenuCommandMigration> GetLegacyEnhanceMenuCommandMigrations()
+    {
+        const string legacyHashCommand = """powershell.exe -noexit write-host '"%1"';$args = 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'mactripledes', 'ripemd160'; foreach($arg in $args){get-filehash '"%1"' -algorithm $arg | select-object algorithm, hash | format-table -wrap}""";
+        const string legacyRestartCommand = @"C:\Windows\System32\cmd.exe /c taskkill /f /im explorer.exe & start C:\Windows\explorer.exe";
+        const string restartArguments = @"/d /c taskkill /f /im explorer.exe & start %SystemRoot%\explorer.exe";
+
+
+        const string migratedHashScript = "[Console]::WriteLine($p); foreach($algorithm in 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'mactripledes', 'ripemd160') { Get-FileHash -LiteralPath $p -Algorithm $algorithm | Select-Object Algorithm, Hash | Format-Table -Wrap }";
+        var currentHashCommand = BuildPowerShellFileCommand(migratedHashScript, "%1", noExit: true, materializeScript: false, out _);
+        var currentRestartCommand = BuildDirectEnhanceCommand(GetWindowsSystemExecutablePath("cmd.exe")!, CanonicalizeEnhanceCommandArguments(ExpandEnhanceCommandEnvironmentVariables(restartArguments)));
+        return
+        [
+            new EnhanceMenuCommandMigration(@"*\shell\GetHash\command", legacyHashCommand, currentHashCommand),
+            new EnhanceMenuCommandMigration(@"Directory\Background\shell\RestartExplorer\command", legacyRestartCommand, currentRestartCommand)
+        ];
+    }
+
+    internal static string? GetEnhanceCommandMigrationReplacement(
+        string registryPath,
+        string currentCommand,
+        bool materializePowerShellScript = false)
+    {
+        var migration = GetLegacyEnhanceMenuCommandMigrations()
+            .FirstOrDefault(candidate => string.Equals(candidate.RegistryPath, registryPath, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(candidate.LegacyCommand, currentCommand, StringComparison.Ordinal));
+        if (migration is null)
+        {
+            return null;
+        }
+
+        if (!string.Equals(registryPath, @"*\shell\GetHash\command", StringComparison.OrdinalIgnoreCase))
+        {
+            return migration.CurrentCommand;
+        }
+
+        const string migratedHashScript = "[Console]::WriteLine($p); foreach($algorithm in 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'mactripledes', 'ripemd160') { Get-FileHash -LiteralPath $p -Algorithm $algorithm | Select-Object Algorithm, Hash | Format-Table -Wrap }";
+        return BuildPowerShellFileCommand(
+            migratedHashScript,
+            "%1",
+            noExit: true,
+            materializePowerShellScript,
+            out _);
     }
 
     internal static string CanonicalizeEnhanceCommandDefaultValue(string command)
@@ -421,18 +564,17 @@ internal static class EnhanceMenuDictionary
         var leadingWhitespace = command[..leadingWhitespaceLength];
         var trimmedStart = command[leadingWhitespaceLength..];
 
-        foreach (var (prefix, replacement) in new[]
-                 {
-                     ("cmd.exe ", @"C:\Windows\System32\cmd.exe "),
-                     ("cmd ", @"C:\Windows\System32\cmd.exe "),
-                     ("explorer.exe ", @"C:\Windows\explorer.exe "),
-                     ("explorer ", @"C:\Windows\explorer.exe ")
-                 })
+        var executableMatch = Regex.Match(trimmedStart, "^(?<quoted>\"(?<quotedExe>[^\"]+)\"|(?<exe>[^\\s]+))(?<tail>\\s|$)");
+        if (executableMatch.Success)
         {
-            if (trimmedStart.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            var executable = executableMatch.Groups["quotedExe"].Success
+                ? executableMatch.Groups["quotedExe"].Value
+                : executableMatch.Groups["exe"].Value;
+            var systemPath = GetWindowsSystemExecutablePath(executable);
+            if (systemPath is not null)
             {
-                var rest = trimmedStart[prefix.Length..];
-                return leadingWhitespace + replacement + rest;
+                var rest = trimmedStart[(executableMatch.Length - executableMatch.Groups["tail"].Length)..];
+                return leadingWhitespace + QuoteEnhanceExecutablePath(systemPath) + rest;
             }
         }
 
@@ -441,15 +583,17 @@ internal static class EnhanceMenuDictionary
 
     private static string CanonicalizeEnhanceCommandArguments(string arguments)
     {
+        if (arguments.StartsWith("/d /c taskkill /f /im explorer.exe & start ", StringComparison.OrdinalIgnoreCase))
+        {
+            return "/d /s /c \"\"" + GetWindowsSystemExecutablePath("taskkill.exe")
+                + "\" /f /im explorer.exe & start \"\" \"" + GetWindowsSystemExecutablePath("explorer.exe") + "\"\"";
+        }
         if (string.IsNullOrWhiteSpace(arguments))
         {
             return arguments;
         }
 
-        return Regex.Replace(
-            arguments,
-            @"(?i)(^|[&|]\s*)start\s+explorer(?:\.exe)?(?=\s|$)",
-            match => $@"{match.Groups[1].Value}start C:\Windows\\explorer.exe");
+        return arguments;
     }
 
     internal static string ExpandEnhanceCommandEnvironmentVariables(string value)
@@ -521,72 +665,127 @@ internal static class EnhanceMenuDictionary
     private static string GetDirectElementText(XElement element)
         => string.Concat(element.Nodes().OfType<XText>().Select(node => node.Value));
 
-    private static string BuildPowerShellRunAsCommand(string fileName, string arguments)
+    private static string BuildPowerShellRunAsCommand(
+        string fileName,
+        string arguments,
+        bool materializeScript,
+        out bool generatedFileCreated)
     {
+        fileName = ExpandEnhanceCommandEnvironmentVariables(fileName);
+        arguments = ExpandEnhanceCommandEnvironmentVariables(arguments);
         var runtimeArguments = GetRuntimePlaceholderArguments(arguments);
-        var script = "& { "
-                     + BuildPowerShellParamList(runtimeArguments)
-                     + $"Start-Process -Verb RunAs -FilePath {QuotePowerShellSingleQuotedString(fileName)}";
-        if (!string.IsNullOrWhiteSpace(arguments))
-        {
-            script += $" -ArgumentList ({BuildPowerShellStringExpression(arguments, runtimeArguments)})";
-        }
-
-        script += " }";
-        return BuildPowerShellCommand(script, runtimeArguments);
+        var script = runtimeArguments.Length == 0
+            ? string.Empty
+            : "param(" + string.Join(",", Enumerable.Range(0, runtimeArguments.Length).Select(index => $"$p{index}")) + ")" + Environment.NewLine;
+        script += "$argumentList = " + BuildPowerShellStringExpression(arguments, runtimeArguments) + Environment.NewLine
+            + "Start-Process -Verb RunAs -FilePath " + QuotePowerShellSingleQuotedString(fileName)
+            + " -ArgumentList $argumentList";
+        var scriptPath = CreatePowerShellScriptFile(script, materializeScript, out generatedFileCreated);
+        return BuildPowerShellFileInvocation(scriptPath, runtimeArguments, noExit: false);
     }
 
-    private static string BuildElevatedPowerShellCommand(string script, string? runtimeArgument)
+    private static string BuildPowerShellFileCommand(
+        string script,
+        string? runtimeArgument,
+        bool noExit,
+        bool materializeScript,
+        out bool generatedFileCreated)
     {
-        var runtimeArguments = string.IsNullOrWhiteSpace(runtimeArgument)
-            ? []
-            : new[] { runtimeArgument };
-
-        var innerScript = runtimeArguments.Length > 0
-            ? $"& {{ param($p); {script} }}"
-            : $"& {{ {script} }}";
-        var innerScriptExpression = BuildPowerShellStringExpression(innerScript, []);
-        var innerCommandLineExpression = string.Join(
-            " + ",
-            QuotePowerShellSingleQuotedString("-NoProfile -ExecutionPolicy Bypass -Command "),
-            "[char]34",
-            innerScriptExpression,
-            "[char]34");
-
-        if (runtimeArguments.Length > 0)
-        {
-            innerCommandLineExpression += " + ' ' + [char]34 + $p0 + [char]34";
-        }
-
-        var outerScript = "& { "
-                          + BuildPowerShellParamList(runtimeArguments)
-                          + "$process = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList ("
-                          + innerCommandLineExpression
-                          + "); exit $process.ExitCode }";
-        return BuildPowerShellCommand(outerScript, runtimeArguments);
+        var hasRuntimeArgument = !string.IsNullOrWhiteSpace(runtimeArgument);
+        var scriptBody = hasRuntimeArgument ? $"param([string]$p){Environment.NewLine}{script}" : script;
+        var scriptPath = CreatePowerShellScriptFile(scriptBody, materializeScript, out generatedFileCreated);
+        return BuildPowerShellFileInvocation(
+            scriptPath,
+            hasRuntimeArgument ? [runtimeArgument!] : [],
+            noExit);
     }
 
-    private static string BuildPowerShellCommand(string script, IReadOnlyList<string> runtimeArguments)
+    private static string BuildElevatedPowerShellCommand(
+        string script,
+        string? runtimeArgument,
+        bool materializeScript,
+        out bool generatedFileCreated)
     {
-        var command = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"{script}\"";
-        foreach (var argument in runtimeArguments)
+        var hasRuntimeArgument = !string.IsNullOrWhiteSpace(runtimeArgument);
+        var elevatedScript = hasRuntimeArgument
+            ? $"param([string]$encodedArgument){Environment.NewLine}$p = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encodedArgument)){Environment.NewLine}{script}"
+            : script;
+        var elevatedScriptPath = CreatePowerShellScriptFile(elevatedScript, materializeScript, out var elevatedScriptCreated);
+        var windowsPowerShell = GetWindowsSystemExecutablePath("powershell.exe")!;
+        var innerArguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + elevatedScriptPath + "\"";
+        var launcherScript = hasRuntimeArgument
+            ? $"param([string]$p){Environment.NewLine}$encodedArgument = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($p)){Environment.NewLine}"
+                + "$argumentList = " + QuotePowerShellSingleQuotedString(innerArguments + " ") + " + $encodedArgument"
+            : "$argumentList = " + QuotePowerShellSingleQuotedString(innerArguments);
+        launcherScript += Environment.NewLine
+            + "$process = Start-Process -FilePath " + QuotePowerShellSingleQuotedString(windowsPowerShell)
+            + " -Verb RunAs -Wait -PassThru -ArgumentList $argumentList; exit $process.ExitCode";
+        var launcherPath = CreatePowerShellScriptFile(launcherScript, materializeScript, out var launcherCreated);
+        generatedFileCreated = elevatedScriptCreated || launcherCreated;
+        return BuildPowerShellFileInvocation(
+            launcherPath,
+            hasRuntimeArgument ? [runtimeArgument!] : [],
+            noExit: false);
+    }
+
+    private static string BuildPowerShellFileInvocation(string scriptPath, IReadOnlyList<string> runtimeArguments, bool noExit)
+    {
+        var command = QuoteEnhanceExecutablePath(GetWindowsSystemExecutablePath("powershell.exe")!)
+            + " -NoProfile -ExecutionPolicy Bypass "
+            + (noExit ? "-NoExit " : string.Empty)
+            + "-File " + QuoteEnhanceExecutablePath(scriptPath);
+        foreach (var runtimeArgument in runtimeArguments)
         {
-            command += $" \"{argument}\"";
+            command += $" \"{runtimeArgument}\"";
         }
 
         return command;
     }
 
-    private static string BuildPowerShellParamList(IReadOnlyList<string> runtimeArguments)
+    private static string CreatePowerShellScriptFile(string script, bool materialize, out bool created)
     {
-        if (runtimeArguments.Count == 0)
+        var generatedDirectory = RuntimePaths.GeneratedProgramsDirectory;
+        var contents = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(script)).ToArray();
+        var name = "EnhanceMenu-" + Convert.ToHexString(SHA256.HashData(contents)) + ".ps1";
+        var path = Path.Combine(generatedDirectory, name);
+        created = false;
+        if (!materialize)
         {
-            return string.Empty;
+            return path;
         }
 
-        return "param("
-               + string.Join(",", Enumerable.Range(0, runtimeArguments.Count).Select(index => $"$p{index}"))
-               + ");";
+        Directory.CreateDirectory(generatedDirectory);
+        if (File.Exists(path))
+        {
+            if (File.ReadAllBytes(path).SequenceEqual(contents))
+            {
+                return path;
+            }
+
+            path = Path.Combine(generatedDirectory, "EnhanceMenu-" + Guid.NewGuid().ToString("N") + ".ps1");
+        }
+
+        while (true)
+        {
+            try
+            {
+                using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                file.Write(contents);
+                created = true;
+                break;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                if (File.ReadAllBytes(path).SequenceEqual(contents))
+                {
+                    break;
+                }
+
+                path = Path.Combine(generatedDirectory, "EnhanceMenu-" + Guid.NewGuid().ToString("N") + ".ps1");
+            }
+        }
+
+        return path;
     }
 
     private static string BuildPowerShellStringExpression(string value, IReadOnlyList<string> runtimeArguments)

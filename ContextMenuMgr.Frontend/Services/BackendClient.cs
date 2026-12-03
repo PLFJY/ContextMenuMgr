@@ -333,6 +333,13 @@ internal sealed class BackendClient : IBackendClient
             cancellationToken);
     }
 
+    public async Task MigrateLegacyEnhanceMenuCommandsAsync(CancellationToken cancellationToken)
+    {
+        await SendRequestAsync(
+            new PipeRequest { Command = PipeCommand.MigrateLegacyEnhanceMenuCommands },
+            cancellationToken);
+    }
+
     /// <summary>
     /// Sets detailed edit rule value Async.
     /// </summary>

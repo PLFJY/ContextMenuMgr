@@ -1,0 +1,13 @@
+IAccessible
+LresultFromObject
+NotifyWinEvent
+CreateStdAccessibleObject
+D3D11CreateDevice
+D2D1CreateDevice
+DWriteCreateFactory
+DCompositionCreateDevice3
+IDCompositionDesktopDevice
+IDCompositionSurface
+ID2D1DeviceContext
+IDWriteFactory
+IDCompositionDevice3

@@ -39,6 +39,8 @@ public interface IBackendClient : IAsyncDisposable
         string cultureName,
         CancellationToken cancellationToken);
 
+    Task MigrateLegacyEnhanceMenuCommandsAsync(CancellationToken cancellationToken);
+
     Task SetDetailedEditRuleValueAsync(
         string storageKind,
         string path,

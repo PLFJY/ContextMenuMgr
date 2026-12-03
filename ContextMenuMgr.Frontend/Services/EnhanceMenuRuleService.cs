@@ -68,6 +68,9 @@ public sealed class EnhanceMenuRuleService
             cancellationToken);
     }
 
+    public Task MigrateLegacyCommandsAsync(CancellationToken cancellationToken)
+        => _backendClient.MigrateLegacyEnhanceMenuCommandsAsync(cancellationToken);
+
     private bool IsShellEnabled(string relativeGroupPath, EnhanceMenuItemDefinition definition)
     {
         using var classesRoot = OpenClassesRoot();

@@ -25,6 +25,8 @@ dotnet build .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj
 
 [Core csproj](../ContextMenuMgr.Core/ContextMenuMgr.Core.csproj) 独占投影，DTO/Contracts/WPF VM 不暴露这些类型，不部署独立 Microsoft.Windows.SDK.NET.dll/WinRT.Runtime.dll，也不能含对应 AssemblyRef。WindowsSdkPackageVersion 在 Directory.Build.props 固定构建元数据，不指定 TFM/运行时 DLL；[CsWinRTProjection.props](../ContextMenuMgr.Core/CsWinRTProjection.props) 限定投影闭包。包路径取 NuGet 的 PkgMicrosoft_Windows_SDK_NET_Ref，不依赖 Windows Kits 绝对路径；新增 API 须审 include closure，不生成整个 Windows.*。
 
+Core 的 `System.Drawing.Common` 保持 10.0 维护线，与 .NET 10 Desktop runtime 的绘图/剪贴板实现一致。11.0.0 的 net10.0 资产会带入 `System.Private.Windows.Core` 11，并引用未由该包声明的 `System.Reflection.Metadata`、`System.Collections.Immutable`、`System.Formats.Nrbf` 11；还原/构建成功不能证明 WPF 复制、剪切、粘贴或拖放可用。升级此依赖须核实际 AssemblyRef 闭包并执行 WPF 文本剪贴板验证。
+
 [Directory.Build.targets](../Directory.Build.targets) 只对 Core CsWinRT 生成目录注入已观察到诊断的 pragma，替换旧头，不放宽手写代码/其它项目。升级 generator/WinMD 后 clean build 重审诊断，不扩大全局 NoWarn。
 
 版本只以 csproj/props 为准。[NuGet.Config](../NuGet.Config) 使用 nuget.org、仓库 .nuget/packages，清 fallback；核直接/传递依赖及实际 resolved assets，包主版本不等于 TFM。当前无版本 Windows TFM 正常选择 Toolkit 通用 net8.0 资产；不能恢复 Windows-specific 手选 DLL 间接带 WinRT.Runtime。离线缓存或历史审计不代表当前依赖已在线核验。
@@ -43,6 +45,8 @@ dotnet publish .\ContextMenuMgr.Frontend\ContextMenuMgr.Frontend.csproj -c Relea
 ```
 
 Installer 发布 Frontend/Backend/TrayHost，共用一份 Core/Contracts；Frontend/Service deps 声明 Core，Core 提供外部 GuidInfosDic。Portable 仅 Frontend/Core/Contracts，requireAdministrator/uiAccess=false，无 Service/TrayHost，默认 ContextMenuManagerPlus.Portable.exe，可改名。
+
+TrayHost 的图形 API 仅由既有 CsWin32 生成 Win32 COM/PInvoke，使用系统 D3D11/Direct2D/DirectWrite/DirectComposition，不新增图形运行时 DLL、Windows App SDK 或 WinRT 投影。其 `GenerateSupportedOSPlatformAttribute=false` 避免无版本 Windows TFM 自动生成的 Windows 7 标注覆盖 `Properties/AssemblyInfo.cs` 的产品最低系统标注；菜单资源与硬件不可用回退归[生命周期](runtime-lifecycle.md#trayhost-与通知)。
 
 单文件用官方 PublishSingleFile、IncludeNativeLibrariesForSelfExtract=true、IncludeAllContentForSelfExtract=false，无 trimming/AOT/merge/PE 后处理。SC 含目标 runtime 且压缩；FD 不压缩，依赖同架构 .NET Desktop Runtime。XML 字典、图标、GUID INI、GPL/MIT notices 和 helper 在所属程序集资源中，离线 notices 可读，旁置同名字典不能覆盖嵌入定义。运行边界见[架构](architecture-overview.md)。
 

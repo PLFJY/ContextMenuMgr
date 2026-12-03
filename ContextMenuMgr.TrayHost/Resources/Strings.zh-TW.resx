@@ -83,4 +83,5 @@
   <data name="Tray.InterceptWpsOpenWith" xml:space="preserve"><value>WPS 開啟方式竄改攔截</value></data>
   <data name="Tray.InterceptionUpdateFailed" xml:space="preserve"><value>設定未能切換至目標狀態，已重新讀取服務目前狀態。</value></data>
   <data name="Tray.InterceptionUnknown" xml:space="preserve"><value>暫時無法確認設定狀態。請重新開啟系統匣功能表重新整理，服務傳回狀態前開關保持無法使用。</value></data>
+  <data name="Tray.InvokeAction" xml:space="preserve"><value>執行</value></data>
 </root>

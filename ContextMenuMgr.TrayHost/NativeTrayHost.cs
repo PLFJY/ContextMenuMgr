@@ -551,7 +551,8 @@ internal sealed class NativeTrayHost : IDisposable
         try
         {
             CloseTrayMenu();
-            bool handled = !classic && FluentTrayMenu.TryOpen(_hwnd, _menuItems, keyboard, out _fluentMenu);
+            bool handled = !classic && FluentTrayMenu.TryOpen(_hwnd, _menuItems,
+                _translate("Tray.InvokeAction"), _logger, keyboard, out _fluentMenu);
             if (_disposed || _closing)
             {
                 CloseTrayMenu();

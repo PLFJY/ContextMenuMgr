@@ -15,7 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ContextMenuMgr.Contracts\ContextMenuMgr.Contracts.csproj" />
-    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+    <!-- Keep the Windows drawing/clipboard implementation aligned with the .NET 10 Desktop runtime. -->
+    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" PrivateAssets="all" IncludeAssets="build;buildtransitive;analyzers" />
     <PackageReference Include="Microsoft.Windows.SDK.NET.Ref" Version="$(WindowsSdkPackageVersion)" ExcludeAssets="all" GeneratePathProperty="true" PrivateAssets="all" />
     <CsWinRTInputs Include="$(PkgMicrosoft_Windows_SDK_NET_Ref)\winmd\Windows.Foundation.UniversalApiContract.winmd" />

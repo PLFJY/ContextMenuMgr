@@ -104,6 +104,13 @@ public static class FrontendMessageBox
             Title = title, Content = content, Owner = owner,
             CloseButtonText = Translate("DialogClose"), CloseButtonIcon = new SymbolIcon(SymbolRegular.Dismiss24)
         };
+        // WPF-UI fixes Height in its Loaded handler. Restore automatic height after
+        // that handler so expanding/collapsing diagnostics remeasures the window.
+        dialog.Loaded += (_, _) =>
+        {
+            dialog.Height = double.NaN;
+            dialog.SizeToContent = SizeToContent.Height;
+        };
         await ShowManagedAsync(dialog, owner);
     }
 

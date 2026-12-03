@@ -40,7 +40,7 @@ IE MenuExt 的行标题由 `SpecialMenuItemViewModel.DisplayName` 去除 Win32 �
 
 Popup/Flyout/AutoSuggest 脱离视觉树，DataTemplate 以行 VM 为主，不能依赖 Window ancestor/错误 ElementName/TemplatedParent；需要父上下文时通过 PlacementTarget 显式桥接。binding 错误先查 Style/Template。系统保护只读说明使用动态 caution 色，不以该标签推断 ACL 已锁定。
 
-窗口保存 normal RestoreBounds/Maximized，不保存 Minimized，恢复校验 virtual screen。顶部 service banner/InfoBar 在标题栏下 Canvas 浮层，不卡主内容测量；BannerPresenter 管入退场、反向中断和卸载清理，InfoBar 自身不抢先 Collapsed。服务 banner 最短阅读时间只延迟呈现，不延长实际安装 Busy/就绪。深分析详情默认折叠、结果限制常驻提示、关闭按钮浮层不参与滚动测量。
+窗口保存 normal RestoreBounds/Maximized，不保存 Minimized，恢复校验 virtual screen。顶部 service banner/InfoBar 在标题栏下 Canvas 浮层，不卡主内容测量；BannerPresenter 管入退场、反向中断和卸载清理，InfoBar 自身不抢先 Collapsed。服务 banner 最短阅读时间只延迟呈现，不延长实际安装 Busy/就绪。深分析详情默认折叠、结果限制常驻提示、关闭按钮浮层不参与滚动测量。错误诊断弹窗在 WPF-UI 首次定尺寸后恢复按内容调整高度，展开/收起详细信息时重新测量窗口；长详情在有界只读文本框内滚动并可复制。
 
 ## 列表缓存与合并
 

@@ -13,6 +13,7 @@ internal static class InProcessBackendCapabilities
             or PipeCommand.RestartExplorer or PipeCommand.RepairRuntimeDataAcl => InProcessBackendRoute.Host,
 
         PipeCommand.GetSnapshot or PipeCommand.GetSceneSnapshot or PipeCommand.SetEnhanceMenuItemEnabled
+            or PipeCommand.MigrateLegacyEnhanceMenuCommands
             or PipeCommand.SetDetailedEditRuleValue or PipeCommand.AcknowledgeItemState or PipeCommand.SetEnabled
             or PipeCommand.SetShellAttribute or PipeCommand.SetDisplayText or PipeCommand.SetCommandText
             or PipeCommand.GetShellSubMenuItems or PipeCommand.SetShellSubMenuItemEnabled

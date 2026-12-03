@@ -2128,6 +2128,68 @@ public sealed class ContextMenuRegistryCatalog
                 cancellationToken),
             cancellationToken);
 
+    public async Task<PipeResponse> MigrateLegacyEnhanceMenuCommandsAsync(
+        BackendUserContext? userContext,
+        CancellationToken cancellationToken)
+        => await RunPersistentStateOperationAsync(
+            () => MigrateLegacyEnhanceMenuCommandsCoreAsync(userContext, cancellationToken),
+            cancellationToken);
+
+    private async Task<PipeResponse> MigrateLegacyEnhanceMenuCommandsCoreAsync(
+        BackendUserContext? userContext,
+        CancellationToken cancellationToken)
+    {
+        if (userContext is null)
+        {
+            return CreateFailure("Enhance Menu command migration requires an authenticated interactive user.");
+        }
+
+        var migrations = GetLegacyEnhanceMenuCommandMigrations();
+        var preflight = await CreateRegistryWriteProtectionPreflightFailureAsync(
+            "MigrateLegacyEnhanceMenuCommands",
+            migrations.Select(static migration => migration.RegistryPath),
+            cancellationToken,
+            userContext);
+        if (preflight is not null)
+        {
+            return preflight;
+        }
+
+        var migratedCount = 0;
+        using (var userRoot = GetUserRegistryRoot(userContext, writable: false))
+        using (var userClasses = userRoot.OpenSubKey(UserClassesPath, writable: false))
+        {
+            if (userClasses is null)
+            {
+                return new PipeResponse { Success = true, Message = "No registered Enhance Menu commands required migration." };
+            }
+
+            foreach (var migration in migrations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                using var writableRoot = GetUserRegistryRoot(userContext, writable: true);
+                using var writableClasses = writableRoot.OpenSubKey(UserClassesPath, writable: true);
+                if (writableClasses is not null && TryMigrateRegisteredCommand(writableClasses, migration))
+                {
+                    migratedCount++;
+                    await _logger.LogAsync($"Migrated Enhance Menu command. SID={userContext.Sid}, RegistryPath={migration.RegistryPath}.", CancellationToken.None);
+                }
+            }
+        }
+
+        if (migratedCount > 0)
+        {
+            ShellChangeNotifier.NotifyAssociationsChanged();
+        }
+
+        return new PipeResponse
+        {
+            Success = true,
+            Message = $"Migrated {migratedCount} previously registered Enhance Menu command(s)."
+        };
+
+    }
+
     private async Task<PipeResponse> SetEnhanceMenuItemEnabledCoreAsync(
         string groupRegistryPath,
         string definitionXml,

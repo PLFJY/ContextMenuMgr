@@ -141,6 +141,10 @@ internal sealed class BackendRequestDispatcher
                 },
             PipeCommand.SetEnhanceMenuItemEnabled when request.ScopeValue is not null && request.DefinitionXml is not null && request.Enable is not null
                 => await HandleSetEnhanceMenuItemEnabledAsync(request, context, cancellationToken),
+            PipeCommand.MigrateLegacyEnhanceMenuCommands
+                => await _catalog.MigrateLegacyEnhanceMenuCommandsAsync(
+                    await context.ResolveFrontendUserContextAsync(cancellationToken),
+                    cancellationToken),
             PipeCommand.SetDetailedEditRuleValue
                 => await _catalog.SetDetailedEditRuleValueAsync(
                     request.RuleStorageKind,

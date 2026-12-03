@@ -245,6 +245,10 @@ public partial class OtherRulesPageViewModel : ObservableObject, IDisposable
         }
         EnhanceGroups = enhanceGroups;
 
+        _ = ObserveTabLoadAsync(
+            enhanceMenuRuleService.MigrateLegacyCommandsAsync(CancellationToken.None),
+            "Enhance Menu command migration");
+
         SelectedEnhanceGroup = EnhanceGroups.FirstOrDefault(group =>
             string.Equals(group.RegistryPath, selectedEnhanceRegistryPath, StringComparison.OrdinalIgnoreCase))
             ?? EnhanceGroups.FirstOrDefault();

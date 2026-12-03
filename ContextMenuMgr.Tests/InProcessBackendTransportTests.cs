@@ -22,6 +22,7 @@ public sealed class InProcessBackendTransportTests : IDisposable
         var expectedShared = new[]
         {
             PipeCommand.GetSnapshot, PipeCommand.GetSceneSnapshot, PipeCommand.SetEnhanceMenuItemEnabled,
+            PipeCommand.MigrateLegacyEnhanceMenuCommands,
             PipeCommand.SetDetailedEditRuleValue, PipeCommand.AcknowledgeItemState, PipeCommand.SetEnabled,
             PipeCommand.SetShellAttribute, PipeCommand.SetDisplayText, PipeCommand.SetCommandText,
             PipeCommand.GetShellSubMenuItems, PipeCommand.SetShellSubMenuItemEnabled, PipeCommand.DeleteItem,

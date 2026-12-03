@@ -72,5 +72,6 @@ public enum PipeCommand
     PurgeDeletedItems,
     SetDocumentIconRepair,
     GetInterceptionSettings,
-    SetInterceptionSetting
+    SetInterceptionSetting,
+    MigrateLegacyEnhanceMenuCommands
 }

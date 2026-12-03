@@ -13,7 +13,7 @@ public static class PipeOperationLogging
         PipeCommand.GetWin11ContextMenuSnapshot or PipeCommand.GetWin11ModernContextMenuDisabled or
         PipeCommand.GetAutoStartEnabled or PipeCommand.AnalyzeFileTypeContext or
         PipeCommand.FindRelatedFileTypeMenuItems or PipeCommand.GetFileTypeBatchItemState or PipeCommand.GetEnhanceMenuDefinitions or
-        PipeCommand.GetEnhanceMenuState or PipeCommand.GetOfficeSuiteCoexistenceStatus or
+        PipeCommand.GetEnhanceMenuState or PipeCommand.MigrateLegacyEnhanceMenuCommands or PipeCommand.GetOfficeSuiteCoexistenceStatus or
         PipeCommand.GetWpsOfficePendingApprovals or PipeCommand.InspectOpenWithSources or PipeCommand.GetShellNewOrderLock or
         PipeCommand.GetOpenWithPendingReviews;
 

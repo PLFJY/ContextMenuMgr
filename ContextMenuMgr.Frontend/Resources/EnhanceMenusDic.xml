@@ -29,8 +29,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         <SubKey>
           <Command>
             <ShellExecute WindowStyle="0" />
-            <FileName>powershell.exe</FileName>
-            <Arguments>-NoProfile -STA -ExecutionPolicy Bypass -Command "&amp; { param($p);$b=[System.IO.File]::ReadAllBytes($p);if($b.Length -ge 3 -and $b[0] -eq 239 -and $b[1] -eq 187 -and $b[2] -eq 191){$t=[System.Text.Encoding]::UTF8.GetString($b,3,$b.Length-3)}elseif($b.Length -ge 2 -and $b[0] -eq 255 -and $b[1] -eq 254){$t=[System.Text.Encoding]::Unicode.GetString($b,2,$b.Length-2)}elseif($b.Length -ge 2 -and $b[0] -eq 254 -and $b[1] -eq 255){$t=[System.Text.Encoding]::BigEndianUnicode.GetString($b,2,$b.Length-2)}else{try{$t=([System.Text.UTF8Encoding]::new($false,$true)).GetString($b)}catch{$t=[System.Text.Encoding]::Default.GetString($b)}};Add-Type -AssemblyName PresentationCore;[Windows.Clipboard]::SetText($t) }" "%1"</Arguments>
+            <PowerShellScript Argument="%1" Elevate="false">$b=[System.IO.File]::ReadAllBytes($p);if($b.Length -ge 3 -and $b[0] -eq 239 -and $b[1] -eq 187 -and $b[2] -eq 191){$t=[System.Text.Encoding]::UTF8.GetString($b,3,$b.Length-3)}elseif($b.Length -ge 2 -and $b[0] -eq 255 -and $b[1] -eq 254){$t=[System.Text.Encoding]::Unicode.GetString($b,2,$b.Length-2)}elseif($b.Length -ge 2 -and $b[0] -eq 254 -and $b[1] -eq 255){$t=[System.Text.Encoding]::BigEndianUnicode.GetString($b,2,$b.Length-2)}else{try{$t=([System.Text.UTF8Encoding]::new($false,$true)).GetString($b)}catch{$t=[System.Text.Encoding]::Default.GetString($b)}};Add-Type -AssemblyName PresentationCore;[Windows.Clipboard]::SetText($t)</PowerShellScript>
           </Command>
         </SubKey>
         <Tip Value="不需開啟檔案直接複製檔案文字內容&#xA;自動識別 UTF-8、UTF-16 和系統 ANSI 等常見文字編碼">
@@ -50,7 +49,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         <SubKey>
           <Command>
             <ShellExecute Verb="runas" WindowStyle="0" />
-            <PowerShellScript Argument="%1">&amp; takeown.exe /f $p /a; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; &amp; icacls.exe $p /grant '*S-1-5-32-544:F'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }</PowerShellScript>
+            <PowerShellScript Argument="%1">&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\takeown.exe') /f $p /a; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\icacls.exe') $p /grant '*S-1-5-32-544:F'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }</PowerShellScript>
           </Command>
         </SubKey>
       </Item>
@@ -68,8 +67,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         <SubKey>
           <Command>
             <ShellExecute Verb="open" WindowStyle="3" />
-            <FileName>powershell.exe</FileName>
-            <Arguments>-noexit write-host '"%1"';$args = 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'mactripledes', 'ripemd160'; foreach($arg in $args){get-filehash '"%1"' -algorithm $arg | select-object algorithm, hash | format-table -wrap}</Arguments>
+            <PowerShellScript Argument="%1" Elevate="false" NoExit="true">[Console]::WriteLine($p); foreach($algorithm in 'md5', 'sha1', 'sha256', 'sha384', 'sha512', 'mactripledes', 'ripemd160') { Get-FileHash -LiteralPath $p -Algorithm $algorithm | Select-Object Algorithm, Hash | Format-Table -Wrap }</PowerShellScript>
           </Command>
         </SubKey>
       </Item>
@@ -97,7 +95,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         <SubKey>
           <Command>
             <ShellExecute Verb="runas" WindowStyle="0" />
-            <PowerShellScript Argument="%v">&amp; takeown.exe /f $p /a /r /d y; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; &amp; icacls.exe $p /grant '*S-1-5-32-544:F' /t /c; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }</PowerShellScript>
+            <PowerShellScript Argument="%v">&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\takeown.exe') /f $p /a /r /d y; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\icacls.exe') $p /grant '*S-1-5-32-544:F' /t /c; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }</PowerShellScript>
           </Command>
         </SubKey>
       </Item>
@@ -349,7 +347,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
           <Command>
             <ShellExecute WindowStyle="0" />
             <FileName>C:\Windows\System32\cmd.exe</FileName>
-            <Arguments>/c taskkill /f /im explorer.exe &amp; start C:\Windows\explorer.exe</Arguments>
+            <Arguments>/d /c taskkill /f /im explorer.exe &amp; start %SystemRoot%\explorer.exe</Arguments>
           </Command>
         </SubKey>
       </Item>
@@ -669,7 +667,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         <SubKey>
           <Command>
             <FileName>powershell.exe</FileName>
-            <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "&amp; { $p = (Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\Desktop' -Name WallPaper -ErrorAction SilentlyContinue).WallPaper; if ($p -and [System.IO.File]::Exists($p)) { Start-Process -FilePath 'C:\Windows\explorer.exe' -ArgumentList ('/select,' + [char]34 + $p + [char]34) } }"</Arguments>
+            <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "&amp; { $p = (Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\Desktop' -Name WallPaper -ErrorAction SilentlyContinue).WallPaper; if ($p -and [System.IO.File]::Exists($p)) { Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') -ArgumentList ('/select,' + [char]34 + $p + [char]34) } }"</Arguments>
           </Command>
         </SubKey>
       </Item>
@@ -935,8 +933,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         </Value>
         <SubKey>
           <Command>
-            <FileName>powershell.exe</FileName>
-            <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "&amp; { param($p); if (-not $p) { return }; $item = Get-Item -LiteralPath $p -ErrorAction Stop; $wsh = New-Object -ComObject WScript.Shell; $desktop = $wsh.SpecialFolders.Item('Desktop'); $baseName = [System.IO.Path]::GetFileNameWithoutExtension($item.Name); if ([string]::IsNullOrWhiteSpace($baseName)) { $baseName = $item.Name }; $i = 1; do { $suffix = if ($i -eq 1) { '' } else { ' (' + $i + ')' }; $lnkPath = Join-Path $desktop ($baseName + $suffix + '.lnk'); $i++ } while (Test-Path -LiteralPath $lnkPath); $shortcut = $wsh.CreateShortcut($lnkPath); $shortcut.TargetPath = $item.FullName; $shortcut.WorkingDirectory = if ($item.PSIsContainer) { $item.FullName } else { [System.IO.Path]::GetDirectoryName($item.FullName) }; $shortcut.Save() } '%1'"</Arguments>
+            <PowerShellScript Argument="%1" Elevate="false"> if (-not $p) { return }; $item = Get-Item -LiteralPath $p -ErrorAction Stop; $wsh = New-Object -ComObject WScript.Shell; $desktop = $wsh.SpecialFolders.Item('Desktop'); $baseName = [System.IO.Path]::GetFileNameWithoutExtension($item.Name); if ([string]::IsNullOrWhiteSpace($baseName)) { $baseName = $item.Name }; $i = 1; do { $suffix = if ($i -eq 1) { '' } else { ' (' + $i + ')' }; $lnkPath = Join-Path $desktop ($baseName + $suffix + '.lnk'); $i++ } while (Test-Path -LiteralPath $lnkPath); $shortcut = $wsh.CreateShortcut($lnkPath); $shortcut.TargetPath = $item.FullName; $shortcut.WorkingDirectory = if ($item.PSIsContainer) { $item.FullName } else { [System.IO.Path]::GetDirectoryName($item.FullName) }; $shortcut.Save()</PowerShellScript>
           </Command>
         </SubKey>
       </Item>
@@ -1036,7 +1033,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
           </REG_SZ>
         </Value>
         <SubKey>
-          <Command Default="mmc.exe gpedit.msc" />
+          <Command Default="mmc.exe &quot;%SystemRoot%\System32\gpedit.msc&quot;" />
         </SubKey>
       </Item>
       <Item KeyName="VirtualMode">
@@ -1063,8 +1060,8 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript>bcdedit /set hypervisorlaunchtype auto; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('你当前切换的模式为 Hyper-V，' + [Environment]::NewLine + '该模式可使用 Windows SandBox 和 Hyper-V，' + [Environment]::NewLine + '不可使用 VirtualBox 和 VMware 等虚拟机程序，' + [Environment]::NewLine + '是否立即重启计算机应用该模式？' + [Environment]::NewLine + '你也可稍后自行重启，请保存好工作！', '虚拟模式', 'YesNo', 'Information') -eq 'Yes') { shutdown -r -f -t 00 }</PowerShellScript>
-                    <PowerShellScript>bcdedit /set hypervisorlaunchtype auto; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('You are currently switching mode to Hyper-V,' + [Environment]::NewLine + 'This mode is available using Windows SandBox and Hyper-V,' + [Environment]::NewLine + 'But VM programs such as VirtualBox and VMware cannot be used,' + [Environment]::NewLine + 'Do you want to restart the computer immediately to apply the mode?' + [Environment]::NewLine + 'You can also restart yourself later, please save your work!', 'Virtual Mode', 'YesNo', 'Information') -eq 'Yes') { shutdown -r -f -t 00 }<Culture>en-US</Culture></PowerShellScript>
+                    <PowerShellScript>&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\bcdedit.exe') /set hypervisorlaunchtype auto; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('你当前切换的模式为 Hyper-V，' + [Environment]::NewLine + '该模式可使用 Windows SandBox 和 Hyper-V，' + [Environment]::NewLine + '不可使用 VirtualBox 和 VMware 等虚拟机程序，' + [Environment]::NewLine + '是否立即重启计算机应用该模式？' + [Environment]::NewLine + '你也可稍后自行重启，请保存好工作！', '虚拟模式', 'YesNo', 'Information') -eq 'Yes') { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe') -r -f -t 00 }</PowerShellScript>
+                    <PowerShellScript>&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\bcdedit.exe') /set hypervisorlaunchtype auto; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('You are currently switching mode to Hyper-V,' + [Environment]::NewLine + 'This mode is available using Windows SandBox and Hyper-V,' + [Environment]::NewLine + 'But VM programs such as VirtualBox and VMware cannot be used,' + [Environment]::NewLine + 'Do you want to restart the computer immediately to apply the mode?' + [Environment]::NewLine + 'You can also restart yourself later, please save your work!', 'Virtual Mode', 'YesNo', 'Information') -eq 'Yes') { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe') -r -f -t 00 }<Culture>en-US</Culture></PowerShellScript>
                   </Command>
                 </SubKey>
               </Item0>
@@ -1074,8 +1071,8 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript>bcdedit /set hypervisorlaunchtype off; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('你当前切换的模式为 VirtualBox，' + [Environment]::NewLine + '该模式可使用 VirtualBox 和 VMware 等虚拟机程序，' + [Environment]::NewLine + '不可使用 Windows SandBox 和 Hyper-V，' + [Environment]::NewLine + '是否立即重启计算机应用该模式？' + [Environment]::NewLine + '你也可稍后自行重启，请保存好工作！', '虚拟模式', 'YesNo', 'Information') -eq 'Yes') { shutdown -r -f -t 00 }</PowerShellScript>
-                    <PowerShellScript>bcdedit /set hypervisorlaunchtype off; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('You are currently switching mode to VirtualBox,' + [Environment]::NewLine + 'This mode is available using VM programs such as VirtualBox and VMware,' + [Environment]::NewLine + 'But Windows SandBox and Hyper-V are not available,' + [Environment]::NewLine + 'Do you want to restart the computer immediately to apply the mode?' + [Environment]::NewLine + 'You can also restart yourself later, please save your work!', 'Virtual Mode', 'YesNo', 'Information') -eq 'Yes') { shutdown -r -f -t 00 }<Culture>en-US</Culture></PowerShellScript>
+                    <PowerShellScript>&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\bcdedit.exe') /set hypervisorlaunchtype off; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('你当前切换的模式为 VirtualBox，' + [Environment]::NewLine + '该模式可使用 VirtualBox 和 VMware 等虚拟机程序，' + [Environment]::NewLine + '不可使用 Windows SandBox 和 Hyper-V，' + [Environment]::NewLine + '是否立即重启计算机应用该模式？' + [Environment]::NewLine + '你也可稍后自行重启，请保存好工作！', '虚拟模式', 'YesNo', 'Information') -eq 'Yes') { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe') -r -f -t 00 }</PowerShellScript>
+                    <PowerShellScript>&amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\bcdedit.exe') /set hypervisorlaunchtype off; Add-Type -AssemblyName System.Windows.Forms; if ([System.Windows.Forms.MessageBox]::Show('You are currently switching mode to VirtualBox,' + [Environment]::NewLine + 'This mode is available using VM programs such as VirtualBox and VMware,' + [Environment]::NewLine + 'But Windows SandBox and Hyper-V are not available,' + [Environment]::NewLine + 'Do you want to restart the computer immediately to apply the mode?' + [Environment]::NewLine + 'You can also restart yourself later, please save your work!', 'Virtual Mode', 'YesNo', 'Information') -eq 'Yes') { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\shutdown.exe') -r -f -t 00 }<Culture>en-US</Culture></PowerShellScript>
                   </Command>
                 </SubKey>
               </Item1>
@@ -1100,7 +1097,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
           <Command>
             <ShellExecute Verb="runas" />
             <FileName>notepad.exe</FileName>
-            <Arguments>C:\Windows\system32\drivers\etc\hosts</Arguments>
+            <Arguments>"%SystemRoot%\System32\drivers\etc\hosts"</Arguments>
           </Command>
         </SubKey>
       </Item>
@@ -1133,7 +1130,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
           <Command>
             <ShellExecute WindowStyle="0" />
             <FileName>powershell.exe</FileName>
-            <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "&amp; { $out = Join-Path $env:TEMP 'BatteryReport.html'; Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue; powercfg /batteryreport /output $out; Start-Process $out }"</Arguments>
+            <Arguments>-NoProfile -ExecutionPolicy Bypass -Command "&amp; { $out = Join-Path $env:TEMP 'BatteryReport.html'; Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\powercfg.exe') /batteryreport /output $out; Start-Process $out }"</Arguments>
           </Command>
         </SubKey>
       </Item>
@@ -1162,7 +1159,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
         </Value>
         <SubKey>
           <Command>
-            <PowerShellScript Elevate="false">$cacheRoot = Join-Path $env:USERPROFILE 'AppData\Local'; $iconCache = Join-Path $cacheRoot 'IconCache.db'; $explorerCache = Join-Path $cacheRoot 'Microsoft\Windows\Explorer'; $autoRestartShell = (Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoRestartShell -ErrorAction SilentlyContinue).AutoRestartShell; try { Stop-Process -Name explorer -Force -ErrorAction Stop; if (Test-Path -LiteralPath $iconCache) { &amp; attrib.exe -h -s -r $iconCache; if ($LASTEXITCODE -ne 0) { Write-Error "Could not clear attributes from $iconCache." }; Remove-Item -LiteralPath $iconCache -Force -ErrorAction Stop }; if (Test-Path -LiteralPath $explorerCache) { &amp; attrib.exe /s /d -h -s -r (Join-Path $explorerCache '*'); if ($LASTEXITCODE -ne 0) { Write-Error "Could not clear attributes under $explorerCache." }; foreach ($name in 'thumbcache_32.db', 'thumbcache_96.db', 'thumbcache_102.db', 'thumbcache_256.db', 'thumbcache_1024.db', 'thumbcache_idx.db', 'thumbcache_sr.db') { $path = Join-Path $explorerCache $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop } } }; $trayNotify = 'Registry::HKEY_CLASSES_ROOT\Local Settings\Software\Microsoft\Windows\CurrentVersion\TrayNotify'; if (Test-Path -LiteralPath $trayNotify) { $trayNotifyKey = Get-Item -LiteralPath $trayNotify -ErrorAction Stop; foreach ($name in 'IconStreams', 'PastIconsStream') { if ($trayNotifyKey.GetValueNames() -contains $name) { Remove-ItemProperty -LiteralPath $trayNotify -Name $name -ErrorAction Stop } } } } finally { if ($autoRestartShell -eq 0) { Start-Process -FilePath 'C:\Windows\explorer.exe' } }</PowerShellScript>
+            <PowerShellScript Elevate="false">$cacheRoot = Join-Path $env:USERPROFILE 'AppData\Local'; $iconCache = Join-Path $cacheRoot 'IconCache.db'; $explorerCache = Join-Path $cacheRoot 'Microsoft\Windows\Explorer'; $autoRestartShell = (Get-ItemProperty -LiteralPath 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoRestartShell -ErrorAction SilentlyContinue).AutoRestartShell; try { Stop-Process -Name explorer -Force -ErrorAction Stop; if (Test-Path -LiteralPath $iconCache) { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\attrib.exe') -h -s -r $iconCache; if ($LASTEXITCODE -ne 0) { Write-Error "Could not clear attributes from $iconCache." }; Remove-Item -LiteralPath $iconCache -Force -ErrorAction Stop }; if (Test-Path -LiteralPath $explorerCache) { &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\attrib.exe') /s /d -h -s -r (Join-Path $explorerCache '*'); if ($LASTEXITCODE -ne 0) { Write-Error "Could not clear attributes under $explorerCache." }; foreach ($name in 'thumbcache_32.db', 'thumbcache_96.db', 'thumbcache_102.db', 'thumbcache_256.db', 'thumbcache_1024.db', 'thumbcache_idx.db', 'thumbcache_sr.db') { $path = Join-Path $explorerCache $name; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop } } }; $trayNotify = 'Registry::HKEY_CLASSES_ROOT\Local Settings\Software\Microsoft\Windows\CurrentVersion\TrayNotify'; if (Test-Path -LiteralPath $trayNotify) { $trayNotifyKey = Get-Item -LiteralPath $trayNotify -ErrorAction Stop; foreach ($name in 'IconStreams', 'PastIconsStream') { if ($trayNotifyKey.GetValueNames() -contains $name) { Remove-ItemProperty -LiteralPath $trayNotify -Name $name -ErrorAction Stop } } } } finally { if ($autoRestartShell -eq 0) { Start-Process -FilePath (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') } }</PowerShellScript>
           </Command>
         </SubKey>
       </Item>
@@ -1201,7 +1198,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript Argument="%1">$rule = '_' + $p; netsh advfirewall firewall delete rule name=$rule dir=in program=$p; netsh advfirewall firewall add rule name=$rule dir=in program=$p action=block</PowerShellScript>
+                    <PowerShellScript Argument="%1">$rule = '_' + $p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall delete rule name=$rule dir=in program=$p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall add rule name=$rule dir=in program=$p action=block</PowerShellScript>
                   </Command>
                 </SubKey>
               </Item0>
@@ -1214,7 +1211,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript Argument="%1">$rule = '_' + $p; netsh advfirewall firewall delete rule name=$rule dir=out program=$p; netsh advfirewall firewall add rule name=$rule dir=out program=$p action=block</PowerShellScript>
+                    <PowerShellScript Argument="%1">$rule = '_' + $p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall delete rule name=$rule dir=out program=$p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall add rule name=$rule dir=out program=$p action=block</PowerShellScript>
                   </Command>
                 </SubKey>
               </Item1>
@@ -1230,7 +1227,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript Argument="%1">$rule = '_' + $p; netsh advfirewall firewall delete rule name=$rule dir=in program=$p; netsh advfirewall firewall add rule name=$rule dir=in program=$p action=allow</PowerShellScript>
+                    <PowerShellScript Argument="%1">$rule = '_' + $p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall delete rule name=$rule dir=in program=$p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall add rule name=$rule dir=in program=$p action=allow</PowerShellScript>
                   </Command>
                 </SubKey>
               </Item2>
@@ -1246,7 +1243,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript Argument="%1">$rule = '_' + $p; netsh advfirewall firewall delete rule name=$rule dir=out program=$p; netsh advfirewall firewall add rule name=$rule dir=out program=$p action=allow</PowerShellScript>
+                    <PowerShellScript Argument="%1">$rule = '_' + $p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall delete rule name=$rule dir=out program=$p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall add rule name=$rule dir=out program=$p action=allow</PowerShellScript>
                   </Command>
                 </SubKey>
               </Item3>
@@ -1262,7 +1259,7 @@ Tip属性为鼠标悬浮在开关上时的提示信息，从每个Item节点开�
                 </Value>
                 <SubKey>
                   <Command>
-                    <PowerShellScript Argument="%1">$rule = '_' + $p; netsh advfirewall firewall delete rule name=$rule program=$p</PowerShellScript>
+                    <PowerShellScript Argument="%1">$rule = '_' + $p; &amp; (Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\netsh.exe') advfirewall firewall delete rule name=$rule program=$p</PowerShellScript>
                   </Command>
                 </SubKey>
               </Item4>

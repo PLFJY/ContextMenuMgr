@@ -83,4 +83,5 @@
   <data name="Tray.InterceptWpsOpenWith" xml:space="preserve"><value>WPS Open With tampering detection</value></data>
   <data name="Tray.InterceptionUpdateFailed" xml:space="preserve"><value>The setting update could not be confirmed. The current service state has been reloaded.</value></data>
   <data name="Tray.InterceptionUnknown" xml:space="preserve"><value>The setting state could not be verified. Reopen the tray menu to refresh; the switches stay unavailable until the service responds.</value></data>
+  <data name="Tray.InvokeAction" xml:space="preserve"><value>Execute</value></data>
 </root>
