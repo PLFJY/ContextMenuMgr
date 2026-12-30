@@ -20,7 +20,7 @@ Packaged Id 为 `win11|{clsid}|{category}|{packageFamily}`；不同 family 同 C
 
 [PackagedContextMenuScanCache](../ContextMenuMgr.Core/Services/PackagedContextMenuScanCache.cs) 按 SID 缓存发现 30 秒并复用在途扫描；单个调用取消不取消共享任务，覆盖率随缓存保存。Blocked 每次新句柄读取，不缓存。mutation 可复用短期同 SID 声明，不能保证刚安装/卸载立即可见。已有 regular baseline 时只建 Win11 projection；首次仍完整采纳，不建立局部基准。
 
-[Windows11ClsidImpactIndex](../ContextMenuMgr.Core/Services/Windows11ClsidImpactIndex.cs) 不加载 COM，索引 package、Verb/context/server 及 HKLM/当前 HKU Classes/CommandStore 引用，深度/子键预算限制发现。共享 CLSID 表示同一 Blocked 控制域，不等于证明某次 Explorer 故障原因；classic 及 PackagedCom 不按厂商名联动。
+[Windows11ClsidImpactCache](../ContextMenuMgr.Core/Services/Windows11ClsidImpactCache.cs) 按 SID 与当前 package 声明缓存 [Windows11ClsidImpactIndex](../ContextMenuMgr.Core/Services/Windows11ClsidImpactIndex.cs) 30 秒并复用在途扫描；调用方超时取消不取消共享扫描，声明变化或过期后重建。刷新最多等待共享扫描 8 秒，仍未完成时快照先返回且该批条目不附带影响证据（后台继续扫描，下一次快照复用结果），自动隔离因缺少完整证据而保持暂停。索引不加载 COM，索引 package、Verb/context/server 及 HKLM/当前 HKU Classes/CommandStore 引用；物理 Classes 的独立键并行读取（最多 8 路），深度/子键预算限制发现。预算截断或任一读取失败使 `IsComplete=false`，自动隔离保持暂停；经典注册证据最多可滞后一个缓存周期。共享 CLSID 表示同一 Blocked 控制域，不等于证明某次 Explorer 故障原因；classic 及 PackagedCom 不按厂商名联动。
 
 前端按 package family 聚合应用行，保留声明成员；混合状态提供全部开启/关闭。`SetWin11ApplicationEnabled` 用已存在声明定位 family，后端重新核实并按 CLSID 去重，一请求在 catalog gate 内完成所有目标。单 CLSID 命令仍服务审核/监控。共享影响其它具名应用/传统菜单时确认实际影响，不能把诊断风险索引一概变不可操作。
 

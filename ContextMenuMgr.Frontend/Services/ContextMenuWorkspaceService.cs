@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -248,7 +248,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
         ClearMenuLoadFailure();
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var beforeScan = Items.ToDictionary(item => item.Id, item => item.Entry, StringComparer.OrdinalIgnoreCase);
             var snapshot = await _backendClient.GetSnapshotAsync(cts.Token);
             if (generation != _refreshGeneration) return;
@@ -790,7 +790,7 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
 
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             if (!_hasWpsSnapshot)
             {
                 var cached = await _backendClient.ReadCachedListAsync<ContextMenuEntry>(new PipeRequest {
@@ -1359,8 +1359,19 @@ public partial class ContextMenuWorkspaceService : ObservableObject, IAsyncDispo
             return;
         }
 
-        await _backendClient.ConnectAsync(CancellationToken.None);
-        _notificationsInitialized = true;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token);
+        cts.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            await _backendClient.ConnectAsync(cts.Token);
+            _notificationsInitialized = true;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException || ex is IOException || ex is TimeoutException)
+        {
+            // The subscription loop retries in the background. A slow reachability
+            // check must not block the first menu snapshot indefinitely.
+            FrontendDebugLog.Warning("ContextMenuWorkspaceService", "Notification readiness check deferred: " + ex.Message);
+        }
     }
 
     private async Task<bool> WaitForBackendAsync(TimeSpan timeout)
