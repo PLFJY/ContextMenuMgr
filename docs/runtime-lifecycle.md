@@ -4,7 +4,7 @@
 
 [BackendWindowsService](../ContextMenuMgr.Backend/Hosting/BackendWindowsService.cs) 管 Service 回调；[BackendRuntime](../ContextMenuMgr.Backend/Hosting/BackendRuntime.cs) 组装一套 Core/store/catalog/monitor/Pipe 与用户进程 launcher，先启动 Pipe 再启动持续监控。SCM Running 不等于 runtime/Pipe 可用。Installer 使用此宿主；当前 Portable 使用 InProcess，不创建服务、Pipe server、monitor、WTS launcher 或 TrayHost。
 
-[App](../ContextMenuMgr.Frontend/App.xaml.cs) 先取得单实例所有权。Portable 在 Settings/可写 store/DI 前验证 Data 路径、原交互身份/MachineGuid并完成下节停服与遗留数据检查，然后创建唯一 InProcessBackendRuntime。普通请求和关键持久边界复查 SCM，不 fallback Service。身份契约见[进程](process-and-privilege-flows.md)，数据转换见[运行时数据](runtime-data-and-logging.md#迁移与遗留-portable-data)。
+[App](../ContextMenuMgr.Frontend/App.xaml.cs) 正常启动先取得单实例所有权。Installer 的[Regedit 提升](process-and-privilege-flows.md#regedit-提升)入口在单实例检查前独立执行并返回退出码，不参与主窗口激活或 DI。Portable 在 Settings/可写 store/DI 前验证 Data 路径、原交互身份/MachineGuid并完成下节停服与遗留数据检查，然后创建唯一 InProcessBackendRuntime。普通请求和关键持久边界复查 SCM，不 fallback Service。身份契约见[进程](process-and-privilege-flows.md)，数据转换见[运行时数据](runtime-data-and-logging.md#迁移与遗留-portable-data)。
 
 启动阶段使用 `OnExplicitShutdown`，在可写 DI 前以系统语言/主题显示 ownerless WPF-UI 对话框，不构造 MainWindow/Settings 或写入未验证 Data。异步确认关闭等于取消；SCM 在确认后重查，重试仅重试停服。bootstrap SemaphoreSlim 允许等待 UI 而不持 monitor/lifecycle mutex；迁移确认后在独立 worker 内持有 thread-affine lifecycle lease，重新检查 SCM/旧 writer/事务指纹，再执行转换。
 

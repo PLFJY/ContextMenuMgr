@@ -144,7 +144,7 @@ public sealed class ContextMenuItemActionsService
                     return;
                 }
 
-                OpenRegistryEditor(string.IsNullOrWhiteSpace(item.Entry.BackendRegistryPath)
+                await OpenRegistryEditorAsync(string.IsNullOrWhiteSpace(item.Entry.BackendRegistryPath)
                     ? GetClassesRootPath(item.Entry.RegistryPath)
                     : item.Entry.BackendRegistryPath);
             },
@@ -165,7 +165,7 @@ public sealed class ContextMenuItemActionsService
                     return;
                 }
 
-                OpenRegistryEditor($@"HKEY_CLASSES_ROOT\CLSID\{item.Entry.HandlerClsid}");
+                await OpenRegistryEditorAsync($@"HKEY_CLASSES_ROOT\CLSID\{item.Entry.HandlerClsid}");
             },
             "DetailsClsidLocation");
     }
@@ -198,14 +198,7 @@ public sealed class ContextMenuItemActionsService
             }
 
             var registryPath = GetClassesRootPath(item.Entry.RegistryPath);
-            var exportArguments = new[] { "export", registryPath, fileDialog.FileName, "/y" };
-            using var process = StartRegistryTool(editor: false, exportArguments);
-
-            if (process is null)
-            {
-                throw new InvalidOperationException("Failed to start reg.exe.");
-            }
-
+            using var process = StartRegistryExport(registryPath, fileDialog.FileName);
             await process.WaitForExitAsync();
             if (process.ExitCode != 0)
             {
@@ -241,13 +234,13 @@ public sealed class ContextMenuItemActionsService
         return desktop.StartDesktopProcess(arguments);
     }
 
-    private Process StartRegistryTool(bool editor, IEnumerable<string> arguments)
+    private Process StartRegistryExport(string registryPath, string fileName)
     {
 #if CONTEXTMENUMGR_IN_PROCESS
-        if (_portableUser is not null) return _portableUser.StartRegistryTool(editor, arguments);
+        if (_portableUser is not null) return _portableUser.StartRegistryExport(registryPath, fileName);
 #endif
         using var desktop = DesktopUserIdentity.Resolve(requireElevation: false);
-        return desktop.StartRegistryTool(editor, arguments);
+        return desktop.StartRegistryExport(registryPath, fileName);
     }
 
     private bool ShowPropertiesDialog(string filePath)
@@ -267,7 +260,7 @@ public sealed class ContextMenuItemActionsService
         return ShellExecuteEx(ref info);
     }
 
-    private void OpenRegistryEditor(string fullRegistryPath)
+    private async Task OpenRegistryEditorAsync(string fullRegistryPath)
     {
         // LastKey accepts a hive-qualified path. A localized computer prefix
         // based on the application's language may not match Windows' language.
@@ -288,7 +281,7 @@ public sealed class ContextMenuItemActionsService
         bool hasExistingEditor;
         try
         {
-            var sessionId = Process.GetCurrentProcess().SessionId;
+            var sessionId = desktop.Context.SessionId;
             hasExistingEditor = existingEditors.Any(editor => editor.SessionId == sessionId);
         }
         finally
@@ -302,7 +295,7 @@ public sealed class ContextMenuItemActionsService
         var forceNewInstance = _settingsService.Current.OpenMoreRegedit || hasExistingEditor;
         FrontendDebugLog.Operation("FrontendOperation",
             $"RegistryEditorNavigationRequested: RegistryPath={fullRegistryPath}, NewInstance={forceNewInstance}.");
-        StartRegistryTool(editor: true, forceNewInstance ? ["-m"] : []).Dispose();
+        await desktop.StartRegistryEditorAsync(forceNewInstance);
     }
 
     private Task ShowMissingTargetAsync(string messageKey, string titleKey)

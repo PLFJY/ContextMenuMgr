@@ -53,6 +53,13 @@ public partial class App : Application
         RegisterGlobalExceptionHandlers();
         StartupArguments = e.Args ?? [];
 
+#if !CONTEXTMENUMGR_IN_PROCESS
+        if (StartupArguments is [DesktopUserIdentity.RegistryEditorSwitch, ..])
+        {
+            Shutdown(DesktopUserIdentity.LaunchRegistryEditor(StartupArguments));
+            return;
+        }
+#endif
         var initialRequest = ParseFrontendControlRequest(StartupArguments);
         try
         {

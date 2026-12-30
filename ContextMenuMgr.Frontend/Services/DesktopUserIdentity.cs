@@ -211,9 +211,84 @@ internal sealed class DesktopUserIdentity : IDisposable
     public Process StartDesktopProcess(IEnumerable<string> arguments)
         => StartIdentityProcess(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), arguments, Context.ProfilePath);
 
-    public Process StartRegistryTool(bool editor, IEnumerable<string> arguments)
-        => StartIdentityProcess(Path.Combine(Environment.GetFolderPath(editor ? Environment.SpecialFolder.Windows : Environment.SpecialFolder.System),
-            editor ? "regedit.exe" : "reg.exe"), arguments, Context.ProfilePath);
+    public Process StartRegistryExport(string registryPath, string fileName)
+        => StartIdentityProcess(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "reg.exe"),
+            ["export", registryPath, fileName, "/y"], Context.ProfilePath);
+
+    private static string RegistryEditorPath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe");
+
+    public Task StartRegistryEditorAsync(bool newInstance)
+    {
+        const int errorElevationRequired = 740;
+        try
+        {
+            StartIdentityProcess(RegistryEditorPath, newInstance ? ["-m"] : [], Context.ProfilePath).Dispose();
+            return Task.CompletedTask;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == errorElevationRequired)
+        {
+            FrontendDebugLog.Operation("FrontendOperation", "RegistryEditorElevationRequired: Win32Error=740.");
+        }
+
+        using var current = WindowsIdentity.GetCurrent();
+        ExecutionToken.Validate(current.AccessToken, Context.UserSid, Context.SessionId!.Value, reduced: false);
+#if !CONTEXTMENUMGR_IN_PROCESS
+        if (ReadTokenInt(current.AccessToken, TokenInformation.Elevation) == 0)
+            return RequestRegistryEditorElevationAsync(newInstance);
+#endif
+        StartElevatedRegistryEditor(current, newInstance);
+        return Task.CompletedTask;
+    }
+
+    private void StartElevatedRegistryEditor(WindowsIdentity current, bool newInstance)
+    {
+        using var token = ExecutionToken.Duplicate(current.AccessToken);
+        ExecutionToken.StartProcess(token, RegistryEditorPath, newInstance ? ["-m"] : [], Context.ProfilePath,
+            Context.UserSid, Context.SessionId!.Value, reduced: false).Dispose();
+    }
+
+#if !CONTEXTMENUMGR_IN_PROCESS
+    internal const string RegistryEditorSwitch = "--launch-registry-editor";
+
+    private async Task RequestRegistryEditorElevationAsync(bool newInstance)
+    {
+        // UAC can accept another account. Verify the resulting identity before starting Regedit.
+        var info = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException("Frontend path unavailable."))
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WorkingDirectory = AppContext.BaseDirectory,
+            ArgumentList =
+            {
+                RegistryEditorSwitch, Context.Sid,
+                Context.SessionId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                newInstance ? "1" : "0"
+            }
+        };
+        using var helper = Process.Start(info) ?? throw new InvalidOperationException("Failed to start the Registry Editor launcher.");
+        await helper.WaitForExitAsync();
+        if (helper.ExitCode != 0) throw new Win32Exception(helper.ExitCode);
+    }
+
+    internal static int LaunchRegistryEditor(string[] args)
+    {
+        const int accessDenied = 5;
+        try
+        {
+            using var desktop = Resolve(requireElevation: true);
+            if (args is not [RegistryEditorSwitch, var sid, var session, "0" or "1"]
+                || sid != desktop.Context.Sid || session != desktop.Context.SessionId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                return accessDenied;
+            using var current = WindowsIdentity.GetCurrent();
+            desktop.StartElevatedRegistryEditor(current, args[3] == "1");
+            return 0;
+        }
+        catch (Win32Exception ex) { return ex.NativeErrorCode; }
+        catch (InvalidOperationException) { return accessDenied; }
+        catch (UnauthorizedAccessException) { return accessDenied; }
+    }
+#endif
 
     private Process StartIdentityProcess(string executablePath, IEnumerable<string> arguments, string workingDirectory)
     {

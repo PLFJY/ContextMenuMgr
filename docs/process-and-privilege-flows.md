@@ -36,6 +36,10 @@ known folders、环境展开、用户 hive、merged Classes 与缓存文件访�
 
 Explorer 文件/目录/URL/Settings 入口使用原身份的显式 Windows explorer.exe 子进程，避免前端 ShellExecute 激活第三方 handler；High Explorer 环境遵循桌面原有权限。Registry Editor/export 仅允许固定 Windows regedit.exe/reg.exe 和结构化参数，使用原身份；不提供任意提升命令入口。文件属性在提升前端保持不可用。图标缓存改用原用户身份的固定 System32/ie4uinit.exe -show 和既有定向 Explorer 重启请求，不执行 cmd 脚本或全局 taskkill。
 
+### Regedit 提升
+
+两种宿主先以写入 LastKey 的桌面身份启动 Regedit。仅创建进程返回 Win32 740 时允许固定的 regedit.exe 无参数或带 -m 提升。已提升的前端必须与桌面 SID、Session 和交互登录身份匹配。未提升的 Installer 前端通过 runas 启动自身的 --launch-registry-editor 入口，只传预期 SID、Session 和新实例标志。该入口独立解析桌面，核对预期身份，并在恢复 Regedit 前验证提升令牌及实际子进程身份。取消、跨账户或验证失败即停止，不以其他账户打开，不重写 LastKey。reg.exe 导出和 ProbeHost 不走此路径。
+
 [能力路由](../ContextMenuMgr.Frontend/Services/InProcessBackendCapabilities.cs)显式区分 Host、Shared 与 Unavailable；未知命令返回 `BACKEND_CAPABILITY_UNAVAILABLE`。普通管理及写保护走共享 Dispatcher；持续监控、审核、TrayHost、自启动和 Service 生命周期不开放，不回退 Pipe。SCM 共存检查见[生命周期](runtime-lifecycle.md#portable-与-service-共存)。
 
 ## 详细编辑授权边界
