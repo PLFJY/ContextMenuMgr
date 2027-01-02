@@ -5,25 +5,49 @@ namespace ContextMenuMgr.Tests;
 
 public sealed class Windows11ClsidImpactCacheTests
 {
+    private static readonly IReadOnlyList<PackagedContextMenuDefinition> OneDefinition = [CreateDefinition("Contoso.Package_1.0.0.0_x64__abc")];
+
     [Fact]
     public async Task ConcurrentRequestsForSameSid_ShareOneScan()
     {
         var scanCount = 0;
         using var release = new ManualResetEventSlim();
-        IReadOnlyList<PackagedContextMenuDefinition> definitions = [];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
             Interlocked.Increment(ref scanCount);
             Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
-            return new Windows11ClsidImpactIndex(defs);
+            index.MarkRegistryScanComplete();
         });
 
-        var first = cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
-        var second = cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
+        var first = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        var second = await cache.GetAsync("S-1-5-21-100", [CreateDefinition("Contoso.Package_1.0.0.0_x64__abc")], CancellationToken.None);
+        Assert.Same(first, second);
+        Assert.False(first.IsComplete);
         release.Set();
 
-        await Task.WhenAll(first, second);
+        await WaitUntilAsync(() => first.IsComplete);
         Assert.Equal(1, scanCount);
+    }
+
+    [Fact]
+    public async Task PackageReferencesAreAvailableWhileTheRegistryScanIsPending()
+    {
+        using var release = new ManualResetEventSlim();
+        var cache = new Windows11ClsidImpactCache((_, index) =>
+        {
+            Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
+            index.MarkRegistryScanComplete();
+        });
+
+        var index = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        Assert.False(index.IsComplete);
+        var impact = index.Get(OneDefinition[0].Clsid);
+        Assert.False(impact.IsComplete);
+        Assert.Contains(impact.References, static reference => reference.Kind == "Package" && reference.PackageFullName == "Contoso.Package_1.0.0.0_x64__abc");
+        release.Set();
+
+        await WaitUntilAsync(() => index.IsComplete);
+        Assert.True(index.Get(OneDefinition[0].Clsid).IsComplete);
     }
 
     [Fact]
@@ -31,87 +55,92 @@ public sealed class Windows11ClsidImpactCacheTests
     {
         var scanCount = 0;
         using var release = new ManualResetEventSlim();
-        IReadOnlyList<PackagedContextMenuDefinition> definitions = [];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
             Interlocked.Increment(ref scanCount);
             Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
-            return new Windows11ClsidImpactIndex(defs);
+            index.MarkRegistryScanComplete();
         });
         using var cancellation = new CancellationTokenSource();
 
-        var canceledCall = cache.GetAsync("S-1-5-21-100", definitions, cancellation.Token);
-        var survivingCall = cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
+        await cache.GetAsync("S-1-5-21-100", OneDefinition, cancellation.Token);
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledCall);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetAsync("S-1-5-21-100", OneDefinition, cancellation.Token));
         release.Set();
 
-        await survivingCall;
+        await WaitUntilAsync(() => scanCount == 1 && cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None).Result.IsComplete);
         Assert.Equal(1, scanCount);
     }
 
     [Fact]
-    public async Task ExpiredResult_IsScannedAgain()
+    public async Task ExpiredResult_RefreshesInBackgroundAndKeepsServingTheOldIndex()
     {
         var scanCount = 0;
-        IReadOnlyList<PackagedContextMenuDefinition> definitions = [];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        using var releaseSecond = new ManualResetEventSlim();
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
-            Interlocked.Increment(ref scanCount);
-            return new Windows11ClsidImpactIndex(defs);
+            var attempt = Interlocked.Increment(ref scanCount);
+            if (attempt > 1)
+            {
+                Assert.True(releaseSecond.Wait(TimeSpan.FromSeconds(5)));
+            }
+            index.MarkRegistryScanComplete();
         }, TimeSpan.Zero);
 
-        await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
-        await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
+        var first = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        await WaitUntilAsync(() => first.IsComplete);
 
+        // The second request starts a refresh but returns the previous complete index immediately.
+        var duringRefresh = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        Assert.Same(first, duringRefresh);
+        Assert.True(duringRefresh.IsComplete);
+        await WaitUntilAsync(() => scanCount == 2);
+
+        releaseSecond.Set();
+        await WaitUntilAsync(() => !ReferenceEquals(cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None).Result, first));
         Assert.Equal(2, scanCount);
     }
 
     [Fact]
-    public async Task SlowScan_ReturnsPendingWithoutCancelingSharedScan()
+    public async Task FailedRefresh_ReplacesWithIncompleteEvidenceInsteadOfStaleComplete()
     {
         var scanCount = 0;
-        using var release = new ManualResetEventSlim();
-        IReadOnlyList<PackagedContextMenuDefinition> definitions = [];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
-            Interlocked.Increment(ref scanCount);
-            Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
-            return new Windows11ClsidImpactIndex(defs);
-        }, maxBlockingWait: TimeSpan.FromMilliseconds(200));
+            var attempt = Interlocked.Increment(ref scanCount);
+            if (attempt > 1) throw new InvalidOperationException("simulated scan failure");
+            index.MarkRegistryScanComplete();
+        }, TimeSpan.Zero);
 
-        var pending = await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
-        Assert.Null(pending);
-        Assert.Null(await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None));
-        release.Set();
+        var first = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        await WaitUntilAsync(() => first.IsComplete);
+        await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        await WaitUntilAsync(() => scanCount == 2);
 
-        Windows11ClsidImpactIndex? ready = null;
-        for (var attempt = 0; attempt < 50 && ready is null; attempt++)
-        {
-            ready = await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
-            if (ready is null) await Task.Delay(20);
-        }
-        Assert.NotNull(ready);
-        Assert.Equal(1, scanCount);
+        await WaitUntilAsync(() => !ReferenceEquals(cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None).Result, first));
+        var current = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        Assert.False(current.IsComplete);
+        Assert.False(current.Get(OneDefinition[0].Clsid).AllowsAutomaticDisable);
     }
 
     [Fact]
     public async Task NewDeclarations_RebuildForSameSid()
     {
         var scanCount = 0;
-        IReadOnlyList<PackagedContextMenuDefinition> first =
-            [CreateDefinition("Contoso.Package_1.0.0.0_x64__abc")];
-        IReadOnlyList<PackagedContextMenuDefinition> second =
-            [CreateDefinition("Contoso.Package_2.0.0.0_x64__abc")];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
             Interlocked.Increment(ref scanCount);
-            return new Windows11ClsidImpactIndex(defs);
+            index.MarkRegistryScanComplete();
         });
+        IReadOnlyList<PackagedContextMenuDefinition> first = [CreateDefinition("Contoso.Package_1.0.0.0_x64__abc")];
+        IReadOnlyList<PackagedContextMenuDefinition> second = [CreateDefinition("Contoso.Package_2.0.0.0_x64__abc")];
 
-        await cache.GetAsync("S-1-5-21-100", first, CancellationToken.None);
-        await cache.GetAsync("S-1-5-21-100", second, CancellationToken.None);
+        var oldIndex = await cache.GetAsync("S-1-5-21-100", first, CancellationToken.None);
+        await WaitUntilAsync(() => oldIndex.IsComplete);
+        var newIndex = await cache.GetAsync("S-1-5-21-100", second, CancellationToken.None);
 
+        Assert.NotSame(oldIndex, newIndex);
+        await WaitUntilAsync(() => newIndex.IsComplete);
         Assert.Equal(2, scanCount);
     }
 
@@ -119,17 +148,44 @@ public sealed class Windows11ClsidImpactCacheTests
     public async Task DifferentSids_DoNotShareResults()
     {
         var scanCount = 0;
-        IReadOnlyList<PackagedContextMenuDefinition> definitions = [];
-        var cache = new Windows11ClsidImpactCache((_, defs) =>
+        var cache = new Windows11ClsidImpactCache((_, index) =>
         {
             Interlocked.Increment(ref scanCount);
-            return new Windows11ClsidImpactIndex(defs);
+            index.MarkRegistryScanComplete();
         });
 
-        await cache.GetAsync("S-1-5-21-100", definitions, CancellationToken.None);
-        await cache.GetAsync("S-1-5-21-200", definitions, CancellationToken.None);
+        var first = await cache.GetAsync("S-1-5-21-100", OneDefinition, CancellationToken.None);
+        var second = await cache.GetAsync("S-1-5-21-200", OneDefinition, CancellationToken.None);
 
+        Assert.NotSame(first, second);
+        await WaitUntilAsync(() => first.IsComplete && second.IsComplete);
         Assert.Equal(2, scanCount);
+    }
+
+    [Fact]
+    public async Task EmptyDefinitions_AreCompleteWithoutAScan()
+    {
+        var scanCount = 0;
+        var cache = new Windows11ClsidImpactCache((_, index) =>
+        {
+            Interlocked.Increment(ref scanCount);
+            index.MarkRegistryScanComplete();
+        });
+
+        var index = await cache.GetAsync("S-1-5-21-100", [], CancellationToken.None);
+
+        Assert.True(index.IsComplete);
+        Assert.Equal(0, scanCount);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            if (condition()) return;
+            await Task.Delay(10);
+        }
+        throw new InvalidOperationException("condition was not reached within the test deadline");
     }
 
     private static PackagedContextMenuDefinition CreateDefinition(string fullName)

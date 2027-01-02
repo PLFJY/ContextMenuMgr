@@ -63,7 +63,8 @@ internal sealed class Windows11ContextMenuCatalog
     }
 
     // Manual changes reuse recent discovery, never cached switch values. Normal
-    // snapshots reuse the impact index cached against the current declarations.
+    // snapshots reuse the impact index cached against the current declarations. The
+    // registry walk starts in the background, so a snapshot never waits on it.
     public async Task<IReadOnlyList<ContextMenuEntry>> EnumerateForMutationAsync(CancellationToken cancellationToken, BackendUserContext userContext)
     {
         IReadOnlyList<ContextMenuEntry>? recent = null;
@@ -136,9 +137,9 @@ internal sealed class Windows11ContextMenuCatalog
             {
                 var entry = CreateEntry(definition, category, blockedState, userSid) with
                 {
-                    // Null while the shared scan is still running: automatic policy
-                    // stays suspended until complete evidence is available.
-                    Windows11ClsidImpact = impactIndex?.Get(definition.Clsid)
+                    // Package references are always present; IsComplete stays false (and
+                    // automatic policy suspended) until the registry scan finishes.
+                    Windows11ClsidImpact = impactIndex.Get(definition.Clsid)
                 };
                 // Family identity survives package updates. Coexisting versions of
                 // that family retain every full-name declaration in the impact index.
@@ -151,7 +152,7 @@ internal sealed class Windows11ContextMenuCatalog
             .ThenBy(static item => item.Windows11SourceKind)
             .ThenBy(static item => item.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        _logger?.LogFireAndForget($"Win11ContextMenuEnumerateSummary: IsSupported={IsSupported}, UserSid={userSid}, PackageCount={definitions.Select(static definition => definition.Package.FullName).Distinct(StringComparer.OrdinalIgnoreCase).Count()}, PackagedDefinitionCount={definitions.Count}, EntriesCount={result.Length}, SystemCommandCount={result.Count(static item => item.Windows11SourceKind == Windows11ContextMenuSourceKind.SystemCommandStore)}, ImpactIndexReady={impactIndex is not null}.");
+        _logger?.LogFireAndForget($"Win11ContextMenuEnumerateSummary: IsSupported={IsSupported}, UserSid={userSid}, PackageCount={definitions.Select(static definition => definition.Package.FullName).Distinct(StringComparer.OrdinalIgnoreCase).Count()}, PackagedDefinitionCount={definitions.Count}, EntriesCount={result.Length}, SystemCommandCount={result.Count(static item => item.Windows11SourceKind == Windows11ContextMenuSourceKind.SystemCommandStore)}, ImpactIndexReady={impactIndex.IsComplete}.");
         lock (_discoveryLock) _mutationDiscovery[userSid] = (DateTimeOffset.UtcNow, result, MenuDiscoveryCoverage.IsComplete);
         return result;
     }

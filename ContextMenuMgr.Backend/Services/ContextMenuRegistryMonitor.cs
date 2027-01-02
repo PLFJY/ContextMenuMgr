@@ -137,7 +137,7 @@ public sealed class ContextMenuRegistryMonitor
         }
         var baselineSid = initialScan.UserContext?.Sid;
         var knownItems = initialScan.Items
-            .Where(static item => item.IsPresentInRegistry && !item.IsDeleted)
+            .Where(static item => item.IsPresentInRegistry && !item.IsDeleted && !HasPendingImpactEvidence(item))
             .ToDictionary(item => item.Id, StringComparer.OrdinalIgnoreCase);
 
         // Consume any SuppressNextDetection flags for items present in the
@@ -208,7 +208,9 @@ public sealed class ContextMenuRegistryMonitor
                         continue;
                     }
 
-                    knownItems = currentSnapshot.ToDictionary(item => item.Id, StringComparer.OrdinalIgnoreCase);
+                    knownItems = currentSnapshot
+                        .Where(static item => !HasPendingImpactEvidence(item))
+                        .ToDictionary(item => item.Id, StringComparer.OrdinalIgnoreCase);
                     baselineSid = currentScan.UserContext.Sid;
 
                     // Consume SuppressNextDetection flags for items present in the
@@ -231,7 +233,8 @@ public sealed class ContextMenuRegistryMonitor
                 var runtimeReenabledItems = currentSnapshot
                     .Where(item => knownItems.TryGetValue(item.Id, out var previous)
                                    && !previous.IsEnabled
-                                   && item.IsEnabled)
+                                   && item.IsEnabled
+                                   && !HasPendingImpactEvidence(item))
                     .ToArray();
                 IReadOnlySet<string> failedReconciliationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (runtimeReenabledItems.Length > 0)
@@ -263,6 +266,14 @@ public sealed class ContextMenuRegistryMonitor
                 // Detect new runtime items.
                 foreach (var item in currentSnapshot.Where(item => !knownItems.ContainsKey(item.Id)))
                 {
+                    // Automatic policy needs complete impact evidence. Until the shared scan
+                    // finishes, keep this item out of knownItems so the next poll evaluates it
+                    // again instead of treating it as an ordinary, already-known entry.
+                    if (HasPendingImpactEvidence(item))
+                    {
+                        continue;
+                    }
+
                     if (await _catalog.TryConsumeSuppressedDetectionAsync(item.Id, cancellationToken))
                     {
                         knownItems[item.Id] = item;
@@ -292,6 +303,11 @@ public sealed class ContextMenuRegistryMonitor
                 // new external change on the next poll.
                 foreach (var item in currentSnapshot)
                 {
+                    // Keep the preceding observation while impact evidence is pending: a new
+                    // item stays unknown, and a disabled item stays disabled so an external
+                    // re-enable is retried once the scan is complete.
+                    if (HasPendingImpactEvidence(item)) continue;
+
                     // The runtime event is asynchronous. Keep a new Added item
                     // outside knownItems until quarantine has committed its
                     // approval state; a failed write is retried next poll.
@@ -331,6 +347,16 @@ public sealed class ContextMenuRegistryMonitor
             }
         }
     }
+
+    /// <summary>
+    /// Packaged Win11 entries need the shared CLSID registry scan before automatic policy
+    /// may decide on them. Package references alone arrive earlier and are shown to the user,
+    /// but their IsComplete flag stays false until that scan has finished.
+    /// </summary>
+    private static bool HasPendingImpactEvidence(ContextMenuEntry item) =>
+        item.IsWindows11ContextMenu
+        && item.Windows11SourceKind == Windows11ContextMenuSourceKind.PackagedCom
+        && item.Windows11ClsidImpact is not { IsComplete: true };
 
     /// <summary>
     /// Reads the current snapshot in the interactive user's registry context.

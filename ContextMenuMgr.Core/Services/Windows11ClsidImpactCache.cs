@@ -1,100 +1,152 @@
+using System.Text;
+
 namespace ContextMenuMgr.Backend.Services;
 
 /// <summary>
 /// Shares the registry reference scan between snapshots for the same interactive
-/// user. The index is bound to the package declarations it was built from and
-/// expires on its own so classic registrations are refreshed even when package
-/// discovery is unchanged.
+/// user. Package declarations are indexed immediately; the slower registry walk runs
+/// in the background and the cache keeps serving the last completed index while a
+/// refresh is in flight. The index is rebound when the declarations actually change,
+/// not merely when discovery hands out a fresh list instance.
 /// </summary>
 internal sealed class Windows11ClsidImpactCache
 {
-    private readonly Func<string, IReadOnlyList<PackagedContextMenuDefinition>, Windows11ClsidImpactIndex> _build;
+    private readonly Action<string, Windows11ClsidImpactIndex> _scan;
     private readonly TimeSpan _lifetime;
-    private readonly TimeSpan _maxBlockingWait;
     private readonly Dictionary<string, CacheEntry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _sync = new();
 
     public Windows11ClsidImpactCache(
-        Func<string, IReadOnlyList<PackagedContextMenuDefinition>, Windows11ClsidImpactIndex>? build = null,
-        TimeSpan? lifetime = null,
-        TimeSpan? maxBlockingWait = null)
+        Action<string, Windows11ClsidImpactIndex>? scan = null,
+        TimeSpan? lifetime = null)
     {
-        _build = build ?? Build;
+        _scan = scan ?? Scan;
         _lifetime = lifetime ?? TimeSpan.FromSeconds(30);
-        _maxBlockingWait = maxBlockingWait ?? TimeSpan.FromSeconds(8);
     }
 
     /// <summary>
-    /// Returns the cached index, or starts the shared scan and waits at most the
-    /// configured budget. Null means the scan is still running in the background;
-    /// the caller must treat impact as unknown rather than as empty evidence.
+    /// Returns the index for these declarations without waiting for the registry scan.
+    /// The returned index always contains the package references; its
+    /// <see cref="Windows11ClsidImpactIndex.IsComplete"/> is false until the registry
+    /// walk has finished. Callers must not use incomplete evidence for automatic
+    /// isolation, but may show the package evidence while the scan runs.
     /// </summary>
-    public async Task<Windows11ClsidImpactIndex?> GetAsync(
+    public Task<Windows11ClsidImpactIndex> GetAsync(
         string userSid,
         IReadOnlyList<PackagedContextMenuDefinition> definitions,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        CacheEntry entry;
+        var signature = Signature(definitions);
         lock (_sync)
         {
-            var rebuild = !_entries.TryGetValue(userSid, out entry!);
-            if (!rebuild)
+            if (_entries.TryGetValue(userSid, out var entry) && entry.Signature == signature)
             {
-                rebuild = !ReferenceEquals(entry.Definitions, definitions)
-                    || entry.Task.IsFaulted
-                    || entry.Task.IsCanceled
-                    || entry.Task.IsCompletedSuccessfully
-                       && DateTimeOffset.UtcNow - entry.CompletedAtUtc >= _lifetime;
-                if (rebuild && entry.Task.IsFaulted) _ = entry.Task.Exception;
+                if (!entry.Refreshing && DateTimeOffset.UtcNow - entry.RefreshedAtUtc >= _lifetime)
+                    StartRefresh(entry, userSid, definitions);
+                return Task.FromResult(entry.Index);
             }
-            if (rebuild)
+
+            entry = new CacheEntry
             {
-                entry = new CacheEntry { Definitions = definitions };
-                _entries[userSid] = entry;
-                entry.Task = Task.Run(() =>
+                Definitions = definitions,
+                Signature = signature,
+                Index = new Windows11ClsidImpactIndex(definitions),
+                RefreshedAtUtc = DateTimeOffset.UtcNow,
+            };
+            _entries[userSid] = entry;
+            if (definitions.Count == 0)
+            {
+                // Nothing can match a package reference, so no registry walk is needed.
+                entry.Index.MarkRegistryScanComplete();
+            }
+            else
+            {
+                entry.Refreshing = true;
+                var index = entry.Index;
+                _ = Task.Run(() =>
                 {
-                    var index = _build(userSid, definitions);
-                    entry.CompletedAtUtc = DateTimeOffset.UtcNow;
-                    return index;
+                    try { _scan(userSid, index); }
+                    catch (Exception) { /* The index stays incomplete and automatic isolation stays suspended. */ }
+                    lock (_sync)
+                    {
+                        if (ReferenceEquals(_entries.GetValueOrDefault(userSid), entry))
+                        {
+                            entry.RefreshedAtUtc = DateTimeOffset.UtcNow;
+                            entry.Refreshing = false;
+                        }
+                    }
                 });
             }
-        }
-
-        if (entry.Task.IsCompletedSuccessfully) return entry.Task.Result;
-        // Once a build has exceeded the blocking budget, later snapshots return
-        // immediately until the shared scan completes instead of stalling again.
-        if (entry.WaitBudgetExhausted) return null;
-        using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        wait.CancelAfter(_maxBlockingWait);
-        try
-        {
-            // A caller timing out must not cancel the scan shared by later snapshots.
-            return await entry.Task.WaitAsync(wait.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            entry.WaitBudgetExhausted = true;
-            return null;
+            return Task.FromResult(entry.Index);
         }
     }
 
-    private static Windows11ClsidImpactIndex Build(
-        string userSid,
-        IReadOnlyList<PackagedContextMenuDefinition> definitions)
+    private void StartRefresh(CacheEntry entry, string userSid, IReadOnlyList<PackagedContextMenuDefinition> definitions)
     {
-        var index = new Windows11ClsidImpactIndex(definitions);
-        // With no package declarations no reference can match, so the registry
-        // walk would only add latency.
-        if (definitions.Count > 0) index.ReadRegistry(userSid, CancellationToken.None);
-        return index;
+        entry.Refreshing = true;
+        var replacement = new Windows11ClsidImpactIndex(definitions);
+        // Keep serving the previous complete index until the replacement finishes. The new
+        // index becomes visible when the scan ends, complete or not: a failed or truncated
+        // replacement must suspend automatic policy instead of leaving stale complete evidence.
+        _ = Task.Run(() =>
+        {
+            try { _scan(userSid, replacement); }
+            catch (Exception) { /* The replacement stays incomplete; the next expiry tries again. */ }
+            lock (_sync)
+            {
+                if (!ReferenceEquals(_entries.GetValueOrDefault(userSid), entry))
+                {
+                    // Entry was replaced by one for newer declarations.
+                    return;
+                }
+                entry.Index = replacement;
+                entry.RefreshedAtUtc = DateTimeOffset.UtcNow;
+                entry.Refreshing = false;
+            }
+        });
     }
+
+    private static string Signature(IReadOnlyList<PackagedContextMenuDefinition> definitions)
+    {
+        var text = new StringBuilder();
+        foreach (var definition in definitions)
+        {
+            text.Append(definition.Clsid).Append('\u001f')
+                .Append(definition.DisplayName).Append('\u001f')
+                .Append(definition.DiscoveryComplete).Append('\u001f')
+                .Append(definition.Package.FullName).Append('\u001f')
+                .Append(definition.Package.FamilyName).Append('\u001f')
+                .Append(definition.Package.Name).Append('\u001f')
+                .Append(definition.Package.DisplayName).Append('\u001f')
+                .Append(definition.Package.PublisherDisplayName).Append('\u001f')
+                .Append(definition.Package.InstallPath).Append('\u001f')
+                .Append(definition.Package.ManifestPath).Append('\u001f')
+                .Append(definition.ComServer.Clsid).Append('\u001f')
+                .Append(definition.ComServer.Path).Append('\u001f')
+                .Append(definition.ComServer.DeclaredPath).Append('\u001f')
+                .Append(definition.ComServer.ServerDisplayName).Append('\u001f')
+                .Append(definition.ComServer.ClassDisplayName).Append('\u001f')
+                .Append(definition.ComServer.ServerKind).Append('\u001e');
+            foreach (var verb in definition.Verbs)
+                text.Append(verb.Id).Append('\u001f').Append(verb.Clsid).Append('\u001f').Append(verb.ContextType).Append('\u001f');
+            text.Append('\u001e');
+            foreach (var contextType in definition.ContextTypes)
+                text.Append(contextType).Append('\u001f');
+            text.Append('\u001e');
+        }
+        return text.ToString();
+    }
+
+    private static void Scan(string userSid, Windows11ClsidImpactIndex index) =>
+        index.ReadRegistry(userSid, CancellationToken.None);
 
     private sealed class CacheEntry
     {
         public IReadOnlyList<PackagedContextMenuDefinition> Definitions { get; init; } = null!;
-        public Task<Windows11ClsidImpactIndex> Task { get; set; } = null!;
-        public DateTimeOffset CompletedAtUtc { get; set; }
-        public volatile bool WaitBudgetExhausted;
+        public string Signature { get; init; } = string.Empty;
+        public Windows11ClsidImpactIndex Index { get; set; } = null!;
+        public DateTimeOffset RefreshedAtUtc { get; set; }
+        public bool Refreshing { get; set; }
     }
 }
