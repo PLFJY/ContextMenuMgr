@@ -6,9 +6,20 @@ namespace ContextMenuMgr.Backend.Services;
 /// <summary>Read-only references in manifests and physical Classes/CommandStore registrations.</summary>
 internal sealed class Windows11ClsidImpactIndex
 {
+    // The scan probes every Classes key it visits; a full machine tree is tens of
+    // thousands of keys. Budget probes, not only existing keys: a probe whose key
+    // is missing does not return its budget, so the limit cannot be hit only
+    // transiently by parallel workers and then hide skipped entries as complete.
+    private const int RegistryReferenceScanKeyBudget = 200000;
+    private const int MaxScanParallelism = 8;
+
     private readonly Dictionary<Guid, List<Windows11ClsidReference>> _references = [];
     private readonly List<string> _diagnostics = [];
-    private int _remainingKeys = 50000;
+    private readonly object _sync = new();
+    private int _remainingKeys = RegistryReferenceScanKeyBudget;
+    private int _budgetDiagnosticReported;
+    private volatile bool _budgetExhausted;
+    private bool _scanFinished;
 
     public Windows11ClsidImpactIndex(IReadOnlyList<PackagedContextMenuDefinition> definitions)
     {
@@ -55,6 +66,13 @@ internal sealed class Windows11ClsidImpactIndex
             if (commands is not null) ReadCommands(commands, 0, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { AddDiagnostic(ex.Message); }
+        MarkRegistryScanComplete();
+    }
+
+    /// <summary>Marks the registry part of the index as finished (also used for tests and empty package sets).</summary>
+    internal void MarkRegistryScanComplete()
+    {
+        lock (_sync) _scanFinished = true;
     }
 
     internal static RegistryView NativeView => Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Registry32;
@@ -62,20 +80,45 @@ internal sealed class Windows11ClsidImpactIndex
     // Read physical Classes roots instead of the service account's merged HKCR view.
     internal void ReadClasses(RegistryKey classes, CancellationToken cancellationToken)
     {
-        foreach (var name in classes.GetSubKeyNames())
+        var names = classes.GetSubKeyNames();
+        var parallelOptions = new ParallelOptions
+        {
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, MaxScanParallelism)
+        };
+
+        // Classes entries are independent registry keys and every read here is
+        // side-effect free. The per-key scan dominates snapshot latency, so read
+        // the independent top-level registrations concurrently.
+        Parallel.ForEach(names, parallelOptions, name =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_remainingKeys <= 0) { AddDiagnostic("Registry reference scan key budget exceeded."); return; }
+            if (IsNestedContainer(name)) return;
+            ReadChild(classes, name, key => ReadRegistration(key, cancellationToken));
+        });
+
+        // CLSID and SystemFileAssociations hold the bulk of the tree. Expand one
+        // container at a time and parallelize its children, so nested work never
+        // oversubscribes the thread pool.
+        foreach (var name in names)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsNestedContainer(name)) continue;
             ReadChild(classes, name, key =>
             {
                 ReadRegistration(key, cancellationToken);
-                if (name.Equals("CLSID", StringComparison.OrdinalIgnoreCase)
-                    || name.Equals("SystemFileAssociations", StringComparison.OrdinalIgnoreCase))
-                    foreach (var child in key.GetSubKeyNames())
-                        ReadChild(key, child, nested => ReadRegistration(nested, cancellationToken));
+                Parallel.ForEach(key.GetSubKeyNames(), parallelOptions, child =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ReadChild(key, child, nested => ReadRegistration(nested, cancellationToken));
+                });
             });
         }
     }
+
+    private static bool IsNestedContainer(string name) =>
+        name.Equals("CLSID", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("SystemFileAssociations", StringComparison.OrdinalIgnoreCase);
 
     private void ReadRegistration(RegistryKey key, CancellationToken cancellationToken)
     {
@@ -86,13 +129,10 @@ internal sealed class Windows11ClsidImpactIndex
     private void ReadMenuLocations(RegistryKey key, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // Most CLSID/ProgID keys have no menu registrations. Enumerate once rather
-        // than repeatedly opening absent shell and shellex children.
-        var children = key.GetSubKeyNames();
-        if (children.Contains("shell", StringComparer.OrdinalIgnoreCase))
-            ReadChild(key, "shell", shell => ReadCommands(shell, 0, cancellationToken));
-        if (children.Contains("shellex", StringComparer.OrdinalIgnoreCase))
-            ReadHandlers(key, cancellationToken);
+        // Most CLSID/ProgID keys have neither shell nor shellex. Probe the two
+        // known locations directly instead of materializing every child name.
+        ReadChild(key, "shell", shell => ReadCommands(shell, 0, cancellationToken));
+        ReadHandlers(key, cancellationToken);
     }
 
     private void ReadHandlers(RegistryKey key, CancellationToken cancellationToken)
@@ -136,35 +176,85 @@ internal sealed class Windows11ClsidImpactIndex
 
     private void ReadChild(RegistryKey parent, string name, Action<RegistryKey> read)
     {
-        if (_remainingKeys <= 0) { AddDiagnostic("Registry reference scan key budget exceeded."); return; }
+        if (!TryReserveKey())
+        {
+            ReportBudgetExceeded();
+            return;
+        }
         try
         {
             using var child = parent.OpenSubKey(name);
             if (child is not null)
-            {
-                _remainingKeys--;
                 read(child);
-            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         { AddDiagnostic($"{parent.Name}\\{name}: {ex.Message}"); }
     }
 
+    private bool TryReserveKey()
+    {
+        while (true)
+        {
+            var remaining = Volatile.Read(ref _remainingKeys);
+            if (remaining <= 0)
+            {
+                _budgetExhausted = true;
+                return false;
+            }
+            if (Interlocked.CompareExchange(ref _remainingKeys, remaining - 1, remaining) == remaining) return true;
+        }
+    }
+
+    private void ReportBudgetExceeded()
+    {
+        if (Interlocked.Exchange(ref _budgetDiagnosticReported, 1) == 0)
+            AddDiagnostic("Registry reference scan key budget exceeded.");
+    }
+
     private void AddClassic(string? value, string path)
     {
-        if (Guid.TryParse(value, out var guid) && _references.TryGetValue(guid, out var references))
-            references.Add(new Windows11ClsidReference { Kind = "Classic", RegistryPath = path });
+        if (!Guid.TryParse(value, out var guid)) return;
+        lock (_sync)
+        {
+            if (_references.TryGetValue(guid, out var references))
+                references.Add(new Windows11ClsidReference { Kind = "Classic", RegistryPath = path });
+        }
     }
 
     private void AddDiagnostic(string message)
     {
-        if (_diagnostics.Count < 8 && !_diagnostics.Contains(message)) _diagnostics.Add(message);
+        lock (_sync)
+        {
+            if (_diagnostics.Count < 8 && !_diagnostics.Contains(message)) _diagnostics.Add(message);
+        }
     }
 
-    public Windows11ClsidImpact Get(string clsid) => new()
+    /// <summary>Whether the package and registry reference scan has finished without gaps.</summary>
+    internal bool IsComplete
     {
-        IsComplete = _diagnostics.Count == 0,
-        References = _references[Guid.Parse(clsid)].Distinct().ToArray(),
-        Diagnostics = _diagnostics.ToArray()
-    };
+        get
+        {
+            lock (_sync) return _scanFinished && !_budgetExhausted && _diagnostics.Count == 0;
+        }
+    }
+
+    public Windows11ClsidImpact Get(string clsid)
+    {
+        var key = Guid.Parse(clsid);
+        lock (_sync)
+        {
+            return new Windows11ClsidImpact
+            {
+                IsComplete = _scanFinished && !_budgetExhausted && _diagnostics.Count == 0,
+                // Concurrent registry walks complete in nondeterministic order;
+                // keep the public evidence order stable for logs and comparisons.
+                References = _references[key].Distinct()
+                    .OrderBy(static reference => reference.Kind, StringComparer.Ordinal)
+                    .ThenBy(static reference => reference.RegistryPath, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(static reference => reference.VerbId, StringComparer.Ordinal)
+                    .ToArray(),
+                Diagnostics = _diagnostics.ToArray()
+            };
+        }
+    }
 }
